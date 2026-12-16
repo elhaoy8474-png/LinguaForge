@@ -37,6 +37,12 @@ interface LinguaForgeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLanguageStats(stats: LanguageStatsEntity)
 
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyActivity(activity: DailyActivityEntity)
+
+    @Query("SELECT * FROM daily_activity WHERE languageCode = :languageCode AND dateEpochDay >= :startEpochDay ORDER BY dateEpochDay")
+    fun observeDailyActivity(languageCode: String, startEpochDay: Long): Flow<List<DailyActivityEntity>>
+
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertDailyChallengeIfAbsent(challenge: DailyChallengeEntity): Long
 
