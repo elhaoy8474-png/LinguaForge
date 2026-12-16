@@ -19,7 +19,7 @@ Dependency and plugin versions must be aligned with the versions supported by th
 
 ## Development status
 
-See [PROGRESS.md](PROGRESS.md) for the implementation ledger and verification status.
+See [PROGRESS.md](PROGRESS.md) for the implementation ledger and verification status. GitHub Actions has passed the unit tests and assembled a debug APK. Download the latest `LinguaForge-debug-apk` artifact from the repository's Actions workflow run.
 
 ## Initial learning scope
 
