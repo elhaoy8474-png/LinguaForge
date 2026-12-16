@@ -54,3 +54,10 @@ data class LanguageStatsEntity(
     val lastActivityEpochDay: Long? = null,
     val dailyGoal: Int = 10
 )
+
+@Entity(tableName = "daily_challenge")
+data class DailyChallengeEntity(
+    @PrimaryKey val dateEpochDay: Long,
+    val scoreOutOfFive: Int,
+    val completedAtEpochMillis: Long
+)
