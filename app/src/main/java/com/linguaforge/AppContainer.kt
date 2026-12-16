@@ -1,6 +1,7 @@
 package com.linguaforge
 
 import android.content.Context
+import com.linguaforge.core.learning.LearningViewModelFactory
 import com.linguaforge.core.speech.TextToSpeechController
 import com.linguaforge.core.speech.SpeechRecognitionController
 import com.linguaforge.data.local.LinguaForgeDatabase
@@ -13,6 +14,7 @@ class AppContainer(context: Context) {
     val dao = database.linguaForgeDao()
     val contentRepository = ContentRepository(dao)
     val progressRepository = ProgressRepository(dao)
+    val learningViewModelFactory = LearningViewModelFactory(progressRepository)
     val settingsRepository = UserSettingsRepository(context)
     val textToSpeechController = TextToSpeechController(context)
     val speechRecognitionController = SpeechRecognitionController(context)
