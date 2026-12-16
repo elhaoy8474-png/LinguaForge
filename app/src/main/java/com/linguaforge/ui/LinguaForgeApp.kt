@@ -203,7 +203,7 @@ fun LinguaForgeApp(container: AppContainer) {
                     Routes.WORD,
                     arguments = listOf(navArgument("wordId") { type = NavType.StringType })
                 ) { entry ->
-                    WordScreen(entry.arguments?.getString("wordId").orEmpty(), words = vocabulary, onBack = { nav.popBackStack() }, speak = { container.textToSpeechController.speak(it) })
+                    WordScreen(entry.arguments?.getString("wordId").orEmpty(), words = vocabulary, onBack = { nav.popBackStack() }, ttsReady = ttsStatus == TtsStatus.Ready, speak = { container.textToSpeechController.speak(it) })
                 }
                 composable(Routes.REVIEW) { ReviewScreen(dueWordIds = dueProgress.map { it.wordId }, words = vocabulary, onWord = { nav.navigate(Routes.word(it)) }) }
                 composable(Routes.BANK) {
@@ -213,9 +213,10 @@ fun LinguaForgeApp(container: AppContainer) {
                         onAddWord = { word -> scope.launch { container.contentRepository.addCustomWord(word) } }
                     )
                 }
-                composable(Routes.CONVERSATIONS) { ConversationsScreen(speak = { container.textToSpeechController.speak(it) }) }
+                composable(Routes.CONVERSATIONS) { ConversationsScreen(ttsReady = ttsStatus == TtsStatus.Ready, speak = { container.textToSpeechController.speak(it) }) }
                 composable(Routes.CHALLENGE) {
                     ChallengeScreen(
+                        ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { container.textToSpeechController.speak(it) },
                         loadExisting = { container.progressRepository.getDailyChallenge() },
                         onComplete = { score ->
@@ -585,7 +586,7 @@ private fun ResultScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Unit, speak: (String) -> Boolean) {
+private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Unit, ttsReady: Boolean, speak: (String) -> Boolean) {
     val word = words.firstOrNull { it.id == wordId }
     Page(word?.primaryMeaning ?: "الكلمة غير موجودة") {
         if (word == null) {
@@ -596,7 +597,7 @@ private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Uni
             Text("النطق بالعربية: ${word.arabicPronunciation}")
             Text("المعنى: ${word.primaryMeaning}")
             word.additionalMeanings.forEach { Text("• $it") }
-            Button(onClick = { speak(word.original) }) { Text("🔊 استمع للنطق") }
+            Button(onClick = { speak(word.original) }, enabled = ttsReady) { Text("🔊 استمع للنطق") }
             Text("ملاحظة ثقافية: ${word.culturalNote}")
             Text("خطأ شائع: ${word.commonArabicSpeakerMistake}")
             word.examples.forEachIndexed { index, example ->
@@ -721,7 +722,7 @@ private fun BankScreen(
 }
 
 @Composable
-private fun ConversationsScreen(speak: (String) -> Boolean) {
+private fun ConversationsScreen(ttsReady: Boolean, speak: (String) -> Boolean) {
     Page("المحادثات العملية") {
         RussianA0Content.conversations.forEach { scenario ->
             Text(scenario.titleArabic, style = MaterialTheme.typography.titleLarge)
@@ -731,9 +732,9 @@ private fun ConversationsScreen(speak: (String) -> Boolean) {
                         Text("الخطوة ${index + 1}")
                         ForeignText(step.systemPhrase, MaterialTheme.typography.titleMedium)
                         Text(step.arabicTranslation)
-                        Button(onClick = { speak(step.systemPhrase) }) { Text("🔊 استمع") }
+                        Button(onClick = { speak(step.systemPhrase) }, enabled = ttsReady) { Text("🔊 استمع") }
                         step.replies.forEach { reply ->
-                            TextButton(onClick = { speak(reply.original) }) {
+                            TextButton(onClick = { speak(reply.original) }, enabled = ttsReady) {
                                 Text("${reply.original} — ${reply.arabicTranslation}")
                             }
                             Text(reply.coachCommentArabic, style = MaterialTheme.typography.bodySmall)
@@ -746,7 +747,7 @@ private fun ConversationsScreen(speak: (String) -> Boolean) {
 }
 
 @Composable
-private fun ChallengeScreen(speak: (String) -> Boolean, loadExisting: suspend () -> com.linguaforge.data.local.DailyChallengeEntity?, onComplete: (Int) -> Unit) {
+private fun ChallengeScreen(ttsReady: Boolean, speak: (String) -> Boolean, loadExisting: suspend () -> com.linguaforge.data.local.DailyChallengeEntity?, onComplete: (Int) -> Unit) {
     val daily = remember {
         val seed = Math.floorMod(LocalDate.now().toEpochDay(), RussianA0Content.words.size.toLong()).toInt()
         (0 until 5).map { offset -> RussianA0Content.words[(seed + offset * 7) % RussianA0Content.words.size] }
@@ -773,7 +774,7 @@ private fun ChallengeScreen(speak: (String) -> Boolean, loadExisting: suspend ()
                     Text(option.primaryMeaning)
                 }
             }
-            Button(onClick = { speak(item.original) }) { Text("🔊 استمع") }
+            Button(onClick = { speak(item.original) }, enabled = ttsReady) { Text("🔊 استمع") }
         }
     }
 }
@@ -841,12 +842,15 @@ private fun SettingsScreen(
         )
         Button(onClick = {
             val enable = !reminderEnabled
-            if (enable && Build.VERSION.SDK_INT >= 33 &&
+            if (!reminderTimeInput.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))) {
+                notificationMessage = "أدخل الوقت بصيغة 24 ساعة مثل 20:00."
+            } else if (enable && Build.VERSION.SDK_INT >= 33 &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) {
                 notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
                 onReminder(enable, reminderTimeInput)
+                notificationMessage = ""
             }
         }) { Text(if (reminderEnabled) "إيقاف التذكير" else "تفعيل التذكير") }
         if (notificationMessage.isNotBlank()) Text(notificationMessage, color = MaterialTheme.colorScheme.error)
