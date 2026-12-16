@@ -193,7 +193,17 @@ fun LinguaForgeApp(container: AppContainer) {
                 composable(Routes.REVIEW) { ReviewScreen(onWord = { nav.navigate(Routes.word(it)) }) }
                 composable(Routes.BANK) { BankScreen(onWord = { nav.navigate(Routes.word(it)) }) }
                 composable(Routes.CONVERSATIONS) { ConversationsScreen(speak = { container.textToSpeechController.speak(it) }) }
-                composable(Routes.CHALLENGE) { ChallengeScreen(speak = { container.textToSpeechController.speak(it) }) }
+                composable(Routes.CHALLENGE) {
+                    ChallengeScreen(
+                        speak = { container.textToSpeechController.speak(it) },
+                        onComplete = { score ->
+                            scope.launch {
+                                val firstCompletion = container.progressRepository.completeDailyChallenge(score)
+                                snackbar.showSnackbar(if (firstCompletion) "تم تسجيل التحدي ومضاعفة نقاطك!" else "أنهيت تحدي اليوم بالفعل؛ لا تُكرر المكافأة.")
+                            }
+                        }
+                    )
+                }
                 composable(Routes.STATS) { StatsScreen() }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
@@ -623,7 +633,7 @@ private fun ConversationsScreen(speak: (String) -> Boolean) {
 }
 
 @Composable
-private fun ChallengeScreen(speak: (String) -> Boolean) {
+private fun ChallengeScreen(speak: (String) -> Boolean, onComplete: (Int) -> Unit) {
     val daily = remember {
         val seed = Math.floorMod(LocalDate.now().toEpochDay(), RussianA0Content.words.size.toLong()).toInt()
         (0 until 5).map { offset -> RussianA0Content.words[(seed + offset * 7) % RussianA0Content.words.size] }
@@ -633,7 +643,7 @@ private fun ChallengeScreen(speak: (String) -> Boolean) {
     Page("التحدي اليومي") {
         if (current >= daily.size) {
             Text("نتيجتك: $score من 5")
-            Text("اكتمل تحدي اليوم. المكافأة المضاعفة ستُربط بنظام XP عند اكتمال تخزين التقدم.")
+            Text("اكتمل تحدي اليوم. تُحتسب 20 نقطة XP لكل إجابة صحيحة، مرة واحدة في اليوم.")
         } else {
             val item = daily[current]
             Text("السؤال ${current + 1} من 5")
