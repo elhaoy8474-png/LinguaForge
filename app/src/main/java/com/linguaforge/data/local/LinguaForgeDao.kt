@@ -37,8 +37,8 @@ interface LinguaForgeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLanguageStats(stats: LanguageStatsEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun upsertDailyChallenge(challenge: DailyChallengeEntity)
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertDailyChallengeIfAbsent(challenge: DailyChallengeEntity): Long
 
     @Query("SELECT * FROM daily_challenge WHERE dateEpochDay = :dateEpochDay LIMIT 1")
     suspend fun getDailyChallenge(dateEpochDay: Long): DailyChallengeEntity?
