@@ -46,6 +46,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.linguaforge.AppContainer
+import com.linguaforge.ui.theme.LinguaForgeTheme
 import com.linguaforge.core.content.ExerciseType
 import com.linguaforge.core.content.ru.RussianA0Content
 import com.linguaforge.core.learning.LessonEngine
