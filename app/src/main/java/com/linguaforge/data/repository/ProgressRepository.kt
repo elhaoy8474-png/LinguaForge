@@ -4,6 +4,7 @@ import com.linguaforge.core.learning.ReviewState
 import com.linguaforge.core.learning.Sm2Scheduler
 import com.linguaforge.core.learning.StreakCalculator
 import com.linguaforge.core.learning.StreakState
+import com.linguaforge.data.local.DailyActivityEntity
 import com.linguaforge.data.local.DailyChallengeEntity
 import com.linguaforge.data.local.LanguageStatsEntity
 import com.linguaforge.data.local.LinguaForgeDao
@@ -23,6 +24,9 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
 
     fun observeDueWords(today: LocalDate): Flow<List<WordProgressEntity>> =
         dao.observeDueWords(today.toEpochDay())
+
+    fun observeDailyActivity(languageCode: String, startDate: LocalDate): Flow<List<DailyActivityEntity>> =
+        dao.observeDailyActivity(languageCode, startDate.toEpochDay())
 
     fun displayedStreak(stats: LanguageStatsEntity, today: LocalDate = LocalDate.now()): Int =
         StreakCalculator.displayedCount(
@@ -118,13 +122,23 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
             today
         )
         val sameDay = current.lastActivityEpochDay == today.toEpochDay()
+        val nextDailyXp = (if (sameDay) current.dailyXp else 0) + xpEarned
+        val nextDailyCount = (if (sameDay) current.dailyActivityCount else 0) + activityIncrement
         dao.upsertLanguageStats(
             current.copy(
                 xp = current.xp + xpEarned,
-                dailyXp = (if (sameDay) current.dailyXp else 0) + xpEarned,
-                dailyActivityCount = (if (sameDay) current.dailyActivityCount else 0) + activityIncrement,
+                dailyXp = nextDailyXp,
+                dailyActivityCount = nextDailyCount,
                 streakCount = streak.count,
                 lastActivityEpochDay = streak.lastActivityDate?.toEpochDay()
+            )
+        )
+        dao.upsertDailyActivity(
+            DailyActivityEntity(
+                languageCode = languageCode,
+                dateEpochDay = today.toEpochDay(),
+                completedItems = nextDailyCount,
+                xpEarned = nextDailyXp
             )
         )
     }
