@@ -1,6 +1,7 @@
 package com.linguaforge.data.local
 
 import androidx.room.Dao
+import com.linguaforge.data.local.DailyChallengeEntity
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -35,6 +36,12 @@ interface LinguaForgeDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLanguageStats(stats: LanguageStatsEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertDailyChallenge(challenge: DailyChallengeEntity)
+
+    @Query("SELECT * FROM daily_challenge WHERE dateEpochDay = :dateEpochDay LIMIT 1")
+    suspend fun getDailyChallenge(dateEpochDay: Long): DailyChallengeEntity?
 
     @Query("SELECT * FROM language_stats WHERE languageCode = :languageCode LIMIT 1")
     fun observeLanguageStats(languageCode: String): Flow<LanguageStatsEntity?>
