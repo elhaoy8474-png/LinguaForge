@@ -67,11 +67,15 @@ interface LinguaForgeDao {
     @Query("DELETE FROM daily_challenge")
     suspend fun deleteDailyChallenges()
 
+    @Query("DELETE FROM daily_activity WHERE languageCode = :languageCode")
+    suspend fun deleteDailyActivityForLanguage(languageCode: String)
+
     @Transaction
     suspend fun resetLanguageProgress(languageCode: String) {
         deleteWordProgressForLanguage(languageCode)
         deleteLessonProgressForPrefix("$languageCode-")
         deleteLanguageStats(languageCode)
+        deleteDailyActivityForLanguage(languageCode)
         if (languageCode == "ru") deleteDailyChallenges()
     }
 
