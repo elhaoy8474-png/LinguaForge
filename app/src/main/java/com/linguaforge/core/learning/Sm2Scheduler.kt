@@ -27,11 +27,7 @@ object Sm2Scheduler {
         require(quality in 0..5) { "SM-2 quality must be between 0 and 5" }
 
         val safeEase = previous.easeFactor.coerceAtLeast(EASE_MIN)
-        val nextEase = if (quality >= 4) {
-            updatedEase(safeEase, quality).coerceAtLeast(EASE_MIN)
-        } else {
-            updatedEase(safeEase, quality).coerceAtLeast(EASE_MIN)
-        }
+        val nextEase = updatedEase(safeEase, quality).coerceAtLeast(EASE_MIN)
 
         if (quality < 3) {
             val reset = ReviewState(
