@@ -46,7 +46,7 @@ object Sm2Scheduler {
         val interval = when (nextRepetitions) {
             1 -> 1
             2 -> 6
-            else -> (previous.intervalDays.coerceAtLeast(6) * safeEase)
+            else -> (previous.intervalDays.coerceAtLeast(6) * nextEase)
                 .roundToInt()
                 .coerceAtLeast(1)
         }
