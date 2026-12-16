@@ -754,6 +754,23 @@ private fun ChallengeScreen(ttsReady: Boolean, speak: (String) -> Boolean, loadE
     }
     var current by rememberSaveable { mutableIntStateOf(0) }
     var score by rememberSaveable { mutableIntStateOf(0) }
+    var saved by rememberSaveable { mutableStateOf(false) }
+    var alreadyCompleted by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val existing = loadExisting()
+        if (existing != null) {
+            current = daily.size
+            score = existing.scoreOutOfFive
+            saved = true
+            alreadyCompleted = true
+        }
+    }
+    LaunchedEffect(current, score) {
+        if (current >= daily.size && !saved) {
+            onComplete(score)
+            saved = true
+        }
+    }
     Page("التحدي اليومي") {
         if (current >= daily.size) {
             Text("نتيجتك: $score من 5")
