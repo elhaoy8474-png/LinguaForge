@@ -99,7 +99,7 @@ fun LinguaForgeApp(container: AppContainer) {
         }
     }
 
-    MaterialTheme {
+    LinguaForgeTheme(darkTheme = settings.darkTheme) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
