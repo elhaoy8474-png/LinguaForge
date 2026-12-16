@@ -571,6 +571,17 @@ private fun LessonScreen(
                     },
                     enabled = canCheck
                 ) { Text("تحقق من الإجابة") }
+                TextButton(onClick = {
+                    recordAnswer(word.id, 1)
+                    index += 1
+                    attempts = 0
+                    selectedAnswer = ""
+                    writingAnswer = ""
+                    orderedTokens = emptyList()
+                    recognizedText = ""
+                    pronunciationScore = -1
+                    feedback = ""
+                }) { Text("تخطي السؤال") }
                 TextButton(onClick = { onWord(word.id) }) { Text("تفاصيل الكلمة") }
             }
         }
