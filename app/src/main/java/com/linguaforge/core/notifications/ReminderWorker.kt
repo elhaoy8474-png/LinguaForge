@@ -43,7 +43,7 @@ class ReminderWorker(
             NotificationManagerCompat.from(applicationContext).notify(NOTIFICATION_ID, notification)
         }
 
-        ReminderScheduler.update(applicationContext, enabled = true, time = time)
+        ReminderScheduler.enqueueNext(applicationContext, time)
         return Result.success()
     }
 
