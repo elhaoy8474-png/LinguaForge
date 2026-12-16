@@ -26,6 +26,13 @@ class Sm2SchedulerTest {
         assertEquals(1, result.state.repetitions)
     }
 
+    @Test fun thirdIntervalUsesEaseFactorUpdatedByTheSecondReview() {
+        val first = Sm2Scheduler.schedule(ReviewState(), quality = 5).state
+        val second = Sm2Scheduler.schedule(first, quality = 3).state
+        val third = Sm2Scheduler.schedule(second, quality = 5)
+        assertEquals(13, third.dueInDays)
+    }
+
     @Test fun unansweredItemResetsRepetitionsAndSchedulesTomorrow() {
         val previous = ReviewState(easeFactor = 2.2, repetitions = 4, intervalDays = 20)
         val result = Sm2Scheduler.schedule(previous, quality = 1)
