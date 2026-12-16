@@ -1,0 +1,86 @@
+package com.linguaforge.data.repository
+
+import com.linguaforge.core.learning.ReviewState
+import com.linguaforge.core.learning.Sm2Scheduler
+import com.linguaforge.core.learning.StreakCalculator
+import com.linguaforge.core.learning.StreakState
+import com.linguaforge.data.local.LanguageStatsEntity
+import com.linguaforge.data.local.LinguaForgeDao
+import com.linguaforge.data.local.LessonProgressEntity
+import com.linguaforge.data.local.WordProgressEntity
+import java.time.LocalDate
+import kotlinx.coroutines.flow.Flow
+
+class ProgressRepository(private val dao: LinguaForgeDao) {
+    fun observeLanguageStats(languageCode: String): Flow<LanguageStatsEntity?> =
+        dao.observeLanguageStats(languageCode)
+
+    fun observeDueWords(today: LocalDate): Flow<List<WordProgressEntity>> =
+        dao.observeDueWords(today.toEpochDay())
+
+    suspend fun recordWordAnswer(
+        wordId: String,
+        quality: Int,
+        today: LocalDate = LocalDate.now()
+    ): WordProgressEntity {
+        val previous = dao.getWordProgress(wordId) ?: WordProgressEntity(wordId = wordId)
+        val scheduled = Sm2Scheduler.schedule(
+            ReviewState(previous.easeFactor, previous.repetitions, previous.intervalDays),
+            quality
+        )
+        val updated = previous.copy(
+            easeFactor = scheduled.state.easeFactor,
+            repetitions = scheduled.state.repetitions,
+            intervalDays = scheduled.state.intervalDays,
+            dueAtEpochDay = today.plusDays(scheduled.dueInDays.toLong()).toEpochDay(),
+            lastQuality = quality,
+            timesSeen = previous.timesSeen + 1,
+            timesCorrect = previous.timesCorrect + if (quality >= 3) 1 else 0
+        )
+        dao.upsertWordProgress(updated)
+        return updated
+    }
+
+    suspend fun completeLesson(
+        lessonId: String,
+        languageCode: String,
+        score: Int,
+        xpEarned: Int,
+        today: LocalDate = LocalDate.now()
+    ) {
+        require(score in 0..100)
+        require(xpEarned >= 0)
+        dao.upsertLessonProgress(
+            LessonProgressEntity(
+                lessonId = lessonId,
+                isCompleted = true,
+                completedAtEpochMillis = System.currentTimeMillis(),
+                score = score
+            )
+        )
+        recordDailyActivity(languageCode, xpEarned, today)
+    }
+
+    suspend fun recordDailyActivity(
+        languageCode: String,
+        xpEarned: Int,
+        today: LocalDate = LocalDate.now()
+    ) {
+        require(xpEarned >= 0)
+        val current = dao.getLanguageStats(languageCode) ?: LanguageStatsEntity(languageCode)
+        val streak = StreakCalculator.recordActivity(
+            StreakState(
+                count = current.streakCount,
+                lastActivityDate = current.lastActivityEpochDay?.let(LocalDate::ofEpochDay)
+            ),
+            today
+        )
+        dao.upsertLanguageStats(
+            current.copy(
+                xp = current.xp + xpEarned,
+                streakCount = streak.count,
+                lastActivityEpochDay = streak.lastActivityDate?.toEpochDay()
+            )
+        )
+    }
+}
