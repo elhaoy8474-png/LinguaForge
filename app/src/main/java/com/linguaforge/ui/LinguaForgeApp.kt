@@ -81,6 +81,7 @@ fun LinguaForgeApp(container: AppContainer) {
         initial = com.linguaforge.data.settings.UserSettings()
     )
     val ttsStatus by container.textToSpeechController.status.collectAsState()
+    val languageStats by container.progressRepository.observeLanguageStats("ru").collectAsState(initial = null)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
@@ -132,7 +133,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         onStart = { nav.navigate(Routes.UNITS) },
                         onLanguage = { nav.navigate(Routes.LANGUAGE) },
                         onReview = { nav.navigate(Routes.REVIEW) },
-                        onChallenge = { nav.navigate(Routes.CHALLENGE) }
+                        onChallenge = { nav.navigate(Routes.CHALLENGE) },
+                        streak = languageStats?.let { container.progressRepository.displayedStreak(it) } ?: 0,
+                        xp = languageStats?.xp ?: 0
                     )
                 }
                 composable(Routes.LANGUAGE) {
@@ -155,7 +158,11 @@ fun LinguaForgeApp(container: AppContainer) {
                     LessonScreen(
                         lessonId = id,
                         onWord = { nav.navigate(Routes.word(it)) },
-                        onFinished = { nav.navigate(Routes.RESULT) { popUpTo(Routes.UNITS) } },
+                        onFinished = { score, completed ->
+                            if (completed) scope.launch { container.progressRepository.completeLesson(id, "ru", score, 20) }
+                            nav.navigate(Routes.RESULT) { popUpTo(Routes.UNITS) }
+                        },
+                        recordAnswer = { wordId, quality -> scope.launch { container.progressRepository.recordWordAnswer(wordId, quality) } },
                         speak = { container.textToSpeechController.speak(it) }
                     )
                 }
@@ -204,7 +211,7 @@ private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit) {
+private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, streak: Int, xp: Int) {
     Page("LinguaForge") {
         Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -213,6 +220,7 @@ private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: ()
                 Text("مسارك الحالي", style = MaterialTheme.typography.titleMedium)
                 Text("🇷🇺 الروسية • المستوى A0", style = MaterialTheme.typography.headlineSmall)
                 Text("48 كلمة وعبارة، و12 بطاقة للحروف والأصوات.")
+                Text("🔥 $streak يوم متتالٍ  •  ⭐ $xp XP")
                 Button(onClick = onStart) { Text("ابدأ التعلّم") }
             }
         }
@@ -278,7 +286,7 @@ private fun UnitsScreen(onLesson: (String) -> Unit) {
 }
 
 @Composable
-private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: () -> Unit, speak: (String) -> Boolean) {
+private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: (Int, Boolean) -> Unit, recordAnswer: (String, Int) -> Unit, speak: (String) -> Boolean) {
     val lesson = RussianA0Content.lessons.firstOrNull { it.id == lessonId }
     if (lesson == null) {
         Page("الدرس غير موجود") { Text("تعذر العثور على هذا الدرس في المحتوى الحالي.") }
@@ -289,11 +297,12 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
     var revealed by rememberSaveable(lessonId) { mutableStateOf(false) }
     var attempts by rememberSaveable(lessonId) { mutableIntStateOf(0) }
     var endedByMistake by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var correctCount by rememberSaveable(lessonId) { mutableIntStateOf(0) }
     val word = items.getOrNull(index)
     if (word == null || endedByMistake) {
         Page("انتهى الدرس") {
             Text(if (endedByMistake) "تم نقل الكلمة المتعثرة إلى المراجعة. انتهى الدرس وفق قاعدة المحاولات الثلاث." else "أحسنت! أكملت عناصر هذا الدرس.")
-            Button(onClick = onFinished) { Text("متابعة") }
+            Button(onClick = { onFinished((correctCount * 100 / items.size).coerceIn(0, 100), !endedByMistake) }) { Text("متابعة") }
         }
         return
     }
@@ -322,13 +331,18 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
         Text("قيّم إجابتك بعد المحاولة:")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = {
+                recordAnswer(word.id, if (attempts == 0) 5 else 3)
+                correctCount += 1
                 index += 1
                 attempts = 0
                 revealed = false
             }) { Text("أعرفها ✓") }
             TextButton(onClick = {
                 attempts += 1
-                if (attempts >= 3) endedByMistake = true else revealed = true
+                if (attempts >= 3) {
+                    recordAnswer(word.id, 1)
+                    endedByMistake = true
+                } else revealed = true
             }) { Text("أخطأت (${attempts}/3)") }
         }
     }
