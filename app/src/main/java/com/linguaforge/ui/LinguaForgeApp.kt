@@ -34,6 +34,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -124,7 +125,8 @@ fun LinguaForgeApp(container: AppContainer) {
     }
 
     LinguaForgeTheme(darkTheme = settings.darkTheme) {
-        Scaffold(
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+            Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
                 NavigationBar {
@@ -255,6 +257,7 @@ fun LinguaForgeApp(container: AppContainer) {
                     )
                 }
             }
+        }
         }
     }
 }
