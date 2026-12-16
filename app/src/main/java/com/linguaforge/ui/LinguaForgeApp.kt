@@ -24,6 +24,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -39,6 +43,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalContext
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -52,6 +57,8 @@ import com.linguaforge.core.content.ru.RussianA0Content
 import com.linguaforge.core.learning.LessonEngine
 import com.linguaforge.core.learning.LessonSession
 import com.linguaforge.core.learning.LessonAnswerResult
+import com.linguaforge.core.learning.PronunciationScorer
+import com.linguaforge.core.speech.SpeechInputResult
 import com.linguaforge.core.speech.TtsStatus
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -163,6 +170,7 @@ fun LinguaForgeApp(container: AppContainer) {
                             nav.navigate(Routes.RESULT) { popUpTo(Routes.UNITS) }
                         },
                         recordAnswer = { wordId, quality -> scope.launch { container.progressRepository.recordWordAnswer(wordId, quality) } },
+                        recognize = { callback -> container.speechRecognitionController.start(callback) },
                         speak = { container.textToSpeechController.speak(it) }
                     )
                 }
@@ -286,7 +294,7 @@ private fun UnitsScreen(onLesson: (String) -> Unit) {
 }
 
 @Composable
-private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: (Int, Boolean) -> Unit, recordAnswer: (String, Int) -> Unit, speak: (String) -> Boolean) {
+private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: (Int, Boolean) -> Unit, recordAnswer: (String, Int) -> Unit, recognize: ((SpeechInputResult) -> Unit) -> Boolean, speak: (String) -> Boolean) {
     val lesson = RussianA0Content.lessons.firstOrNull { it.id == lessonId }
     if (lesson == null) {
         Page("الدرس غير موجود") { Text("تعذر العثور على هذا الدرس في المحتوى الحالي.") }
@@ -298,6 +306,26 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
     var attempts by rememberSaveable(lessonId) { mutableIntStateOf(0) }
     var endedByMistake by rememberSaveable(lessonId) { mutableStateOf(false) }
     var correctCount by rememberSaveable(lessonId) { mutableIntStateOf(0) }
+    var recognizedText by rememberSaveable(lessonId) { mutableStateOf("") }
+    var pronunciationScore by rememberSaveable(lessonId) { mutableIntStateOf(-1) }
+    var speechMessage by rememberSaveable(lessonId) { mutableStateOf("") }
+    val context = LocalContext.current
+    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) {
+            recognize { result ->
+                when (result) {
+                    is SpeechInputResult.Recognized -> {
+                        recognizedText = result.text
+                        pronunciationScore = PronunciationScorer.score(word.original, result.text)
+                        speechMessage = ""
+                    }
+                    SpeechInputResult.PermissionRequired -> speechMessage = "يلزم إذن الميكروفون لتسجيل النطق."
+                    SpeechInputResult.RecognitionUnavailable -> speechMessage = "التعرف على الكلام غير متاح على هذا الجهاز؛ يمكنك تخطي السؤال."
+                    is SpeechInputResult.Failed -> speechMessage = "لم يتم التعرف على الكلام. حاول مرة أخرى أو تخطَّ السؤال."
+                }
+            }
+        } else speechMessage = "لم يتم منح إذن الميكروفون. يمكنك تخطي سؤال النطق."
+    }
     val word = items.getOrNull(index)
     if (word == null || endedByMistake) {
         Page("انتهى الدرس") {
@@ -314,8 +342,8 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.End) {
                 ForeignText(word.original, MaterialTheme.typography.headlineMedium)
                 Text("النطق: ${word.arabicPronunciation}")
-                Button(onClick = { speak(word.original) }) { Text("🔊 استمع") }
-                if (revealed) {
+                Button(onClick = { speak(word.original) }, enabled = ttsStatusForButton()) { Text("🔊 استمع") }
+                if (ExerciseType.entries[index % ExerciseType.entries.size] == ExerciseType.PRONUNCIATION) {\n                    Button(onClick = {\n                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {\n                            recognize { result ->\n                                when (result) {\n                                    is SpeechInputResult.Recognized -> { recognizedText = result.text; pronunciationScore = PronunciationScorer.score(word.original, result.text); speechMessage = "" }\n                                    SpeechInputResult.PermissionRequired -> speechMessage = "يلزم إذن الميكروفون."\n                                    SpeechInputResult.RecognitionUnavailable -> speechMessage = "التعرف على الكلام غير متاح؛ يمكنك التخطي."\n                                    is SpeechInputResult.Failed -> speechMessage = "تعذر التعرف على الكلام."\n                                }\n                            }\n                        } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)\n                    }) { Text("🎙 تحدث الآن") }\n                    if (recognizedText.isNotBlank()) Text("ما سمعه الجهاز: $recognizedText • التشابه: $pronunciationScore%")\n                    if (speechMessage.isNotBlank()) Text(speechMessage, color = MaterialTheme.colorScheme.error)\n                }\n                if (revealed) {
                     Text(word.primaryMeaning, style = MaterialTheme.typography.titleLarge)
                     Text("IPA: ${word.ipa}")
                     Text(word.examples.first().original)
