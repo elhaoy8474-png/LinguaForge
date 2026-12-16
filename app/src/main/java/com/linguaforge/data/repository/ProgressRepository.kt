@@ -84,15 +84,14 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
     ): Boolean {
         require(scoreOutOfFive in 0..5)
         val day = today.toEpochDay()
-        if (dao.getDailyChallenge(day) != null) return false
-
-        dao.upsertDailyChallenge(
+        val insertedRow = dao.insertDailyChallengeIfAbsent(
             DailyChallengeEntity(
                 dateEpochDay = day,
                 scoreOutOfFive = scoreOutOfFive,
                 completedAtEpochMillis = System.currentTimeMillis()
             )
         )
+        if (insertedRow == -1L) return false
         recordDailyActivity("ru", scoreOutOfFive * 20, today, activityIncrement = 0)
         return true
     }
