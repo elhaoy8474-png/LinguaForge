@@ -3,6 +3,7 @@ package com.linguaforge.core.learning
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.linguaforge.data.local.DailyActivityEntity
 import com.linguaforge.data.local.DailyChallengeEntity
 import com.linguaforge.data.local.LanguageStatsEntity
 import com.linguaforge.data.local.WordProgressEntity
@@ -21,6 +22,20 @@ class LearningViewModel(
             viewModelScope,
             SharingStarted.WhileSubscribed(5_000),
             null
+        )
+
+    val weeklyActivity: StateFlow<List<DailyActivityEntity>> =
+        repository.observeDailyActivity("ru", LocalDate.now().minusDays(6)).stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
+        )
+
+    val monthlyActivity: StateFlow<List<DailyActivityEntity>> =
+        repository.observeDailyActivity("ru", LocalDate.now().minusDays(29)).stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            emptyList()
         )
 
     val dueRussianWords: StateFlow<List<WordProgressEntity>> =
