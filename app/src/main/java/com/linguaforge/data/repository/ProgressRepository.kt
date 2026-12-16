@@ -69,6 +69,9 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
         if (!wasAlreadyCompleted) recordDailyActivity(languageCode, xpEarned, today)
     }
 
+    suspend fun getDailyChallenge(today: LocalDate = LocalDate.now()): DailyChallengeEntity? =
+        dao.getDailyChallenge(today.toEpochDay())
+
     /**
      * A daily challenge can award XP only once for a local calendar date.
      * Each correct answer is worth 10 XP, doubled by the daily challenge.
