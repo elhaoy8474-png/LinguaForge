@@ -4,6 +4,7 @@ import com.linguaforge.core.learning.ReviewState
 import com.linguaforge.core.learning.Sm2Scheduler
 import com.linguaforge.core.learning.StreakCalculator
 import com.linguaforge.core.learning.StreakState
+import com.linguaforge.data.local.DailyChallengeEntity
 import com.linguaforge.data.local.LanguageStatsEntity
 import com.linguaforge.data.local.LinguaForgeDao
 import com.linguaforge.data.local.LessonProgressEntity
@@ -66,6 +67,29 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
             )
         )
         if (!wasAlreadyCompleted) recordDailyActivity(languageCode, xpEarned, today)
+    }
+
+    /**
+     * A daily challenge can award XP only once for a local calendar date.
+     * Each correct answer is worth 10 XP, doubled by the daily challenge.
+     */
+    suspend fun completeDailyChallenge(
+        scoreOutOfFive: Int,
+        today: LocalDate = LocalDate.now()
+    ): Boolean {
+        require(scoreOutOfFive in 0..5)
+        val day = today.toEpochDay()
+        if (dao.getDailyChallenge(day) != null) return false
+
+        dao.upsertDailyChallenge(
+            DailyChallengeEntity(
+                dateEpochDay = day,
+                scoreOutOfFive = scoreOutOfFive,
+                completedAtEpochMillis = System.currentTimeMillis()
+            )
+        )
+        recordDailyActivity("ru", scoreOutOfFive * 20, today)
+        return true
     }
 
     suspend fun recordDailyActivity(
