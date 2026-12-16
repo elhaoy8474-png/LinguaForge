@@ -1,0 +1,53 @@
+package com.linguaforge.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Transaction
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface LinguaForgeDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWordContent(items: List<WordContentEntity>)
+
+    @Query("SELECT * FROM word_content WHERE languageCode = :languageCode ORDER BY unitId, lessonId, original")
+    fun observeWords(languageCode: String): Flow<List<WordContentEntity>>
+
+    @Query("SELECT * FROM word_content WHERE id = :wordId LIMIT 1")
+    suspend fun getWord(wordId: String): WordContentEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWordProgress(progress: WordProgressEntity)
+
+    @Query("SELECT * FROM word_progress WHERE wordId = :wordId LIMIT 1")
+    suspend fun getWordProgress(wordId: String): WordProgressEntity?
+
+    @Query("SELECT * FROM word_progress WHERE dueAtEpochDay IS NOT NULL AND dueAtEpochDay <= :todayEpochDay ORDER BY dueAtEpochDay")
+    fun observeDueWords(todayEpochDay: Long): Flow<List<WordProgressEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLessonProgress(progress: LessonProgressEntity)
+
+    @Query("SELECT * FROM lesson_progress WHERE lessonId = :lessonId LIMIT 1")
+    suspend fun getLessonProgress(lessonId: String): LessonProgressEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLanguageStats(stats: LanguageStatsEntity)
+
+    @Query("SELECT * FROM language_stats WHERE languageCode = :languageCode LIMIT 1")
+    fun observeLanguageStats(languageCode: String): Flow<LanguageStatsEntity?>
+
+    /**
+     * Content writes are deliberately isolated from progress writes. This
+     * transaction only touches word_content and cannot reset word_progress.
+     */
+    @Transaction
+    suspend fun replaceLanguageContent(languageCode: String, items: List<WordContentEntity>) {
+        require(items.all { it.languageCode == languageCode }) {
+            "All imported content must match the requested language"
+        }
+        upsertWordContent(items)
+    }
+}
