@@ -3,6 +3,7 @@ package com.linguaforge.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,7 +16,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -35,7 +35,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -52,7 +51,6 @@ import com.linguaforge.core.content.ru.RussianA0Content
 import com.linguaforge.core.learning.LessonEngine
 import com.linguaforge.core.learning.LessonSession
 import com.linguaforge.core.learning.LessonAnswerResult
-import com.linguaforge.core.learning.PronunciationScorer
 import com.linguaforge.core.speech.TtsStatus
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -122,7 +120,7 @@ fun LinguaForgeApp(container: AppContainer) {
                     }
                 }
             }
-        ) { padding ->
+    ) { padding ->
             NavHost(
                 navController = nav,
                 startDestination = Routes.HOME,
@@ -192,7 +190,7 @@ fun LinguaForgeApp(container: AppContainer) {
 }
 
 @Composable
-private fun Page(title: String, content: @Composable Column.() -> Unit) {
+private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         horizontalAlignment = Alignment.End,
@@ -200,7 +198,7 @@ private fun Page(title: String, content: @Composable Column.() -> Unit) {
     ) {
         Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
         Spacer(Modifier.height(16.dp))
-        content(this)
+        content()
     }
 }
 
@@ -438,7 +436,7 @@ private fun ConversationsScreen(speak: (String) -> Boolean) {
 
 @Composable
 private fun ChallengeScreen(speak: (String) -> Boolean) {
-    val daily = remember { RussianA0Content.words.shuffled(java.util.Random(LocalDate.now().toEpochDay())).take(5) }
+    val daily = remember {\n        val seed = Math.floorMod(LocalDate.now().toEpochDay(), RussianA0Content.words.size.toLong()).toInt()\n        (0 until 5).map { offset -> RussianA0Content.words[(seed + offset * 7) % RussianA0Content.words.size] }\n    }
     var current by rememberSaveable { mutableIntStateOf(0) }
     var score by rememberSaveable { mutableIntStateOf(0) }
     Page("التحدي اليومي") {
