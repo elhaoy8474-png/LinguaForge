@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -63,6 +64,7 @@ import com.linguaforge.core.content.ExampleSentence
 import com.linguaforge.core.content.PartOfSpeech
 import com.linguaforge.core.content.WordEntry
 import com.linguaforge.core.content.ru.RussianA0Content
+import com.linguaforge.core.learning.LearningViewModel
 import com.linguaforge.core.learning.LessonEngine
 import com.linguaforge.core.learning.LessonSession
 import com.linguaforge.core.learning.LessonAnswerResult
@@ -94,12 +96,13 @@ private object Routes {
 fun LinguaForgeApp(container: AppContainer) {
     val nav = rememberNavController()
     val appContext = LocalContext.current
+    val learningViewModel: LearningViewModel = viewModel(factory = container.learningViewModelFactory)
     val settings by container.settingsRepository.settings.collectAsState(
         initial = com.linguaforge.data.settings.UserSettings()
     )
     val ttsStatus by container.textToSpeechController.status.collectAsState()
-    val languageStats by container.progressRepository.observeLanguageStats("ru").collectAsState(initial = null)
-    val dueProgress by container.progressRepository.observeDueWords(LocalDate.now()).collectAsState(initial = emptyList())
+    val languageStats by learningViewModel.russianStats.collectAsState()
+    val dueProgress by learningViewModel.dueRussianWords.collectAsState()
     val vocabulary by container.contentRepository.observeWords("ru").collectAsState(initial = RussianA0Content.words)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -160,7 +163,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         onLanguage = { nav.navigate(Routes.LANGUAGE) },
                         onReview = { nav.navigate(Routes.REVIEW) },
                         onChallenge = { nav.navigate(Routes.CHALLENGE) },
-                        streak = languageStats?.let { container.progressRepository.displayedStreak(it) } ?: 0,
+                        streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         xp = languageStats?.xp ?: 0,
                         dailyCount = languageStats?.dailyActivityCount ?: 0,
                         dailyGoal = settings.dailyGoal
@@ -191,10 +194,10 @@ fun LinguaForgeApp(container: AppContainer) {
                         lessonId = id,
                         onWord = { nav.navigate(Routes.word(it)) },
                         onFinished = { score, completed ->
-                            if (completed) scope.launch { container.progressRepository.completeLesson(id, "ru", score, 20) }
+                            if (completed) learningViewModel.completeLesson(id, score)
                             nav.navigate(Routes.RESULT) { popUpTo(Routes.UNITS) }
                         },
-                        recordAnswer = { wordId, quality -> scope.launch { container.progressRepository.recordWordAnswer(wordId, quality) } },
+                        recordAnswer = { wordId, quality -> learningViewModel.recordAnswer(wordId, quality) },
                         recognize = { callback -> container.speechRecognitionController.start(callback) },
                         ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { container.textToSpeechController.speak(it) }
@@ -222,11 +225,12 @@ fun LinguaForgeApp(container: AppContainer) {
                     ChallengeScreen(
                         ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { container.textToSpeechController.speak(it) },
-                        loadExisting = { container.progressRepository.getDailyChallenge() },
+                        loadExisting = { learningViewModel.getTodayChallenge() },
                         onComplete = { score ->
-                            scope.launch {
-                                val firstCompletion = container.progressRepository.completeDailyChallenge(score)
-                                snackbar.showSnackbar(if (firstCompletion) "تم تسجيل التحدي ومضاعفة نقاطك!" else "أنهيت تحدي اليوم بالفعل؛ لا تُكرر المكافأة.")
+                            learningViewModel.completeDailyChallenge(score) { firstCompletion ->
+                                scope.launch {
+                                    snackbar.showSnackbar(if (firstCompletion) "تم تسجيل التحدي ومضاعفة نقاطك!" else "أنهيت تحدي اليوم بالفعل؛ لا تُكرر المكافأة.")
+                                }
                             }
                         }
                     )
@@ -249,7 +253,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         reminderEnabled = settings.reminderEnabled,
                         reminderTime = settings.reminderTime,
                         onReminder = { enabled, time -> scope.launch { container.settingsRepository.setReminder(enabled, time) } },
-                        onReset = { scope.launch { container.progressRepository.resetLanguageProgress(settings.selectedLanguage) } },
+                        onReset = { learningViewModel.resetLanguageProgress(settings.selectedLanguage) },
                         onOpenTtsSettings = { container.textToSpeechController.openTtsSettings(appContext) },
                         onDarkTheme = { scope.launch { container.settingsRepository.setDarkTheme(it) } },
                         onSpeechRate = {
