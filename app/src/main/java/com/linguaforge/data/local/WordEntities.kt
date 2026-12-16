@@ -63,3 +63,14 @@ data class DailyChallengeEntity(
     val scoreOutOfFive: Int,
     val completedAtEpochMillis: Long
 )
+
+@Entity(
+    tableName = "daily_activity",
+    primaryKeys = ["languageCode", "dateEpochDay"]
+)
+data class DailyActivityEntity(
+    val languageCode: String,
+    val dateEpochDay: Long,
+    val completedItems: Int,
+    val xpEarned: Int
+)
