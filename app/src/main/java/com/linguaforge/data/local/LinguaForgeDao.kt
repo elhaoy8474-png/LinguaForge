@@ -49,6 +49,26 @@ interface LinguaForgeDao {
     @Query("SELECT * FROM language_stats WHERE languageCode = :languageCode LIMIT 1")
     suspend fun getLanguageStats(languageCode: String): LanguageStatsEntity?
 
+    @Query("DELETE FROM word_progress WHERE wordId IN (SELECT id FROM word_content WHERE languageCode = :languageCode)")
+    suspend fun deleteWordProgressForLanguage(languageCode: String)
+
+    @Query("DELETE FROM lesson_progress WHERE lessonId LIKE :lessonPrefix || '%'")
+    suspend fun deleteLessonProgressForPrefix(lessonPrefix: String)
+
+    @Query("DELETE FROM language_stats WHERE languageCode = :languageCode")
+    suspend fun deleteLanguageStats(languageCode: String)
+
+    @Query("DELETE FROM daily_challenge")
+    suspend fun deleteDailyChallenges()
+
+    @Transaction
+    suspend fun resetLanguageProgress(languageCode: String) {
+        deleteWordProgressForLanguage(languageCode)
+        deleteLessonProgressForPrefix("$languageCode-")
+        deleteLanguageStats(languageCode)
+        if (languageCode == "ru") deleteDailyChallenges()
+    }
+
     /**
      * Content writes are deliberately isolated from progress writes. This
      * transaction only touches word_content and cannot reset word_progress.
