@@ -2,6 +2,7 @@ package com.linguaforge.core.notifications
 
 import android.content.Context
 import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import java.time.Duration
@@ -14,10 +15,12 @@ object ReminderScheduler {
     private const val UNIQUE_WORK = "linguaforge-daily-reminder"
 
     fun update(context: Context, enabled: Boolean, time: String) {
-        val manager = WorkManager.getInstance(context.applicationContext)
-        manager.cancelUniqueWork(UNIQUE_WORK)
-        if (!enabled) return
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(UNIQUE_WORK)
+        if (enabled) enqueueNext(context, time, ExistingWorkPolicy.REPLACE)
+    }
 
+    /** Called by the running worker to append tomorrow's reminder without cancelling itself. */
+    fun enqueueNext(context: Context, time: String, policy: ExistingWorkPolicy = ExistingWorkPolicy.APPEND_OR_REPLACE) {
         val parsed = runCatching { LocalTime.parse(time) }.getOrNull() ?: return
         val now = LocalDateTime.now(ZoneId.systemDefault())
         var next = now.toLocalDate().atTime(parsed)
@@ -29,6 +32,7 @@ object ReminderScheduler {
             .setInputData(input)
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)
             .build()
-        manager.enqueueUniqueWork(UNIQUE_WORK, androidx.work.ExistingWorkPolicy.REPLACE, request)
+        WorkManager.getInstance(context.applicationContext)
+            .enqueueUniqueWork(UNIQUE_WORK, policy, request)
     }
 }
