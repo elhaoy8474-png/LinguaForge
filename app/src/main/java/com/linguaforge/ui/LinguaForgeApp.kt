@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -245,6 +246,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         reminderEnabled = settings.reminderEnabled,
                         reminderTime = settings.reminderTime,
                         onReminder = { enabled, time -> scope.launch { container.settingsRepository.setReminder(enabled, time) } },
+                        onReset = { scope.launch { container.progressRepository.resetLanguageProgress(settings.selectedLanguage) } },
                         onDarkTheme = { scope.launch { container.settingsRepository.setDarkTheme(it) } },
                         onSpeechRate = {
                             scope.launch { container.settingsRepository.setSpeechRate(it) }
@@ -834,12 +836,14 @@ private fun SettingsScreen(
     reminderEnabled: Boolean,
     reminderTime: String,
     onReminder: (Boolean, String) -> Unit,
+    onReset: () -> Unit,
     onDarkTheme: (Boolean) -> Unit,
     onSpeechRate: (Float) -> Unit,
     onDailyGoal: (Int) -> Unit
 ) {
     var reminderTimeInput by rememberSaveable { mutableStateOf(reminderTime) }
     var notificationMessage by rememberSaveable { mutableStateOf("") }
+    var showResetDialog by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onReminder(true, reminderTimeInput)
@@ -883,6 +887,23 @@ private fun SettingsScreen(
         }) { Text(if (reminderEnabled) "إيقاف التذكير" else "تفعيل التذكير") }
         if (notificationMessage.isNotBlank()) Text(notificationMessage, color = MaterialTheme.colorScheme.error)
         Text("يمكن تغيير وقت التذكير ثم تفعيله مجدداً لحفظ الموعد الجديد.")
+        TextButton(onClick = { showResetDialog = true }) { Text("إعادة تعيين تقدم هذه اللغة") }
+    }
+    if (showResetDialog) {
+        AlertDialog(
+            onDismissRequest = { showResetDialog = false },
+            title = { Text("إعادة تعيين التقدم؟") },
+            text = { Text("سيتم حذف XP والسلسلة وسجلات الدروس والمراجعة لهذه اللغة فقط. لن تُحذف الكلمات أو المحتويات. لا يمكن التراجع عن هذا الإجراء.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    onReset()
+                    showResetDialog = false
+                }) { Text("تأكيد إعادة التعيين") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetDialog = false }) { Text("إلغاء") }
+            }
+        )
     }
 }
 
