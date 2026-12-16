@@ -19,6 +19,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -55,6 +56,9 @@ import androidx.navigation.navArgument
 import com.linguaforge.AppContainer
 import com.linguaforge.ui.theme.LinguaForgeTheme
 import com.linguaforge.core.content.ExerciseType
+import com.linguaforge.core.content.ExampleSentence
+import com.linguaforge.core.content.PartOfSpeech
+import com.linguaforge.core.content.WordEntry
 import com.linguaforge.core.content.ru.RussianA0Content
 import com.linguaforge.core.learning.LessonEngine
 import com.linguaforge.core.learning.LessonSession
@@ -92,6 +96,7 @@ fun LinguaForgeApp(container: AppContainer) {
     val ttsStatus by container.textToSpeechController.status.collectAsState()
     val languageStats by container.progressRepository.observeLanguageStats("ru").collectAsState(initial = null)
     val dueProgress by container.progressRepository.observeDueWords(LocalDate.now()).collectAsState(initial = emptyList())
+    val vocabulary by container.contentRepository.observeWords("ru").collectAsState(initial = RussianA0Content.words)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
@@ -197,10 +202,16 @@ fun LinguaForgeApp(container: AppContainer) {
                     Routes.WORD,
                     arguments = listOf(navArgument("wordId") { type = NavType.StringType })
                 ) { entry ->
-                    WordScreen(entry.arguments?.getString("wordId").orEmpty(), onBack = { nav.popBackStack() }, speak = { container.textToSpeechController.speak(it) })
+                    WordScreen(entry.arguments?.getString("wordId").orEmpty(), words = vocabulary, onBack = { nav.popBackStack() }, speak = { container.textToSpeechController.speak(it) })
                 }
-                composable(Routes.REVIEW) { ReviewScreen(dueWordIds = dueProgress.map { it.wordId }, onWord = { nav.navigate(Routes.word(it)) }) }
-                composable(Routes.BANK) { BankScreen(onWord = { nav.navigate(Routes.word(it)) }) }
+                composable(Routes.REVIEW) { ReviewScreen(dueWordIds = dueProgress.map { it.wordId }, words = vocabulary, onWord = { nav.navigate(Routes.word(it)) }) }
+                composable(Routes.BANK) {
+                    BankScreen(
+                        words = vocabulary,
+                        onWord = { nav.navigate(Routes.word(it)) },
+                        onAddWord = { word -> scope.launch { container.contentRepository.addCustomWord(word) } }
+                    )
+                }
                 composable(Routes.CONVERSATIONS) { ConversationsScreen(speak = { container.textToSpeechController.speak(it) }) }
                 composable(Routes.CHALLENGE) {
                     ChallengeScreen(
@@ -570,8 +581,8 @@ private fun ResultScreen(onContinue: () -> Unit) {
 }
 
 @Composable
-private fun WordScreen(wordId: String, onBack: () -> Unit, speak: (String) -> Boolean) {
-    val word = RussianA0Content.words.firstOrNull { it.id == wordId }
+private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Unit, speak: (String) -> Boolean) {
+    val word = words.firstOrNull { it.id == wordId }
     Page(word?.primaryMeaning ?: "الكلمة غير موجودة") {
         if (word == null) {
             Text("لم يتم العثور على الكلمة.")
@@ -598,16 +609,16 @@ private fun WordScreen(wordId: String, onBack: () -> Unit, speak: (String) -> Bo
 }
 
 @Composable
-private fun ReviewScreen(dueWordIds: List<String>, onWord: (String) -> Unit) {
+private fun ReviewScreen(dueWordIds: List<String>, words: List<WordEntry>, onWord: (String) -> Unit) {
     Page("مراجعة الكلمات") {
-        val dueItems = dueWordIds.mapNotNull { id -> RussianA0Content.words.firstOrNull { it.id == id } }
+        val dueItems = dueWordIds.mapNotNull { id -> words.firstOrNull { it.id == id } }
         Text("الكلمات المستحقة اليوم: ${dueItems.size}")
         dueItems.forEach { word ->
             TextButton(onClick = { onWord(word.id) }) {
                 Text("${word.original} — ${word.primaryMeaning}")
             }
         }
-        val reviewItems = RussianA0Content.words.filter { it.needsReview }
+        val reviewItems = words.filter { it.needsReview }
         Text("مواد معلّمة للمراجعة اللغوية: ${reviewItems.size}")
         reviewItems.forEach { word ->
             TextButton(onClick = { onWord(word.id) }) {
@@ -619,19 +630,80 @@ private fun ReviewScreen(dueWordIds: List<String>, onWord: (String) -> Unit) {
 }
 
 @Composable
-private fun BankScreen(onWord: (String) -> Unit) {
+private fun BankScreen(
+    words: List<WordEntry>,
+    onWord: (String) -> Unit,
+    onAddWord: (WordEntry) -> Unit
+) {
     var query by rememberSaveable { mutableStateOf("") }
+    var original by rememberSaveable { mutableStateOf("") }
+    var meaning by rememberSaveable { mutableStateOf("") }
+    var ipa by rememberSaveable { mutableStateOf("") }
+    var arabicPronunciation by rememberSaveable { mutableStateOf("") }
+    var exampleOne by rememberSaveable { mutableStateOf("") }
+    var exampleOneMeaning by rememberSaveable { mutableStateOf("") }
+    var exampleTwo by rememberSaveable { mutableStateOf("") }
+    var exampleTwoMeaning by rememberSaveable { mutableStateOf("") }
+    var savedMessage by rememberSaveable { mutableStateOf("") }
+
     Page("بنك الكلمات") {
-        BasicTextField(
+        OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
-            decorationBox = { inner ->
-                if (query.isEmpty()) Text("ابحث بالعربية أو الروسية…", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                inner()
-            }
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("ابحث بالعربية أو الروسية") },
+            singleLine = true
         )
-        RussianA0Content.words.filter {
+        Text("إضافة كلمة خاصة", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(original, { original = it }, modifier = Modifier.fillMaxWidth(), label = { Text("الكلمة الروسية") }, singleLine = true)
+        OutlinedTextField(meaning, { meaning = it }, modifier = Modifier.fillMaxWidth(), label = { Text("المعنى بالعربية") }, singleLine = true)
+        OutlinedTextField(ipa, { ipa = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IPA (اختياري)") }, singleLine = true)
+        OutlinedTextField(arabicPronunciation, { arabicPronunciation = it }, modifier = Modifier.fillMaxWidth(), label = { Text("النطق بالعربية") }, singleLine = true)
+        OutlinedTextField(exampleOne, { exampleOne = it }, modifier = Modifier.fillMaxWidth(), label = { Text("مثال روسي 1") })
+        OutlinedTextField(exampleOneMeaning, { exampleOneMeaning = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ترجمة المثال 1") })
+        OutlinedTextField(exampleTwo, { exampleTwo = it }, modifier = Modifier.fillMaxWidth(), label = { Text("مثال روسي 2") })
+        OutlinedTextField(exampleTwoMeaning, { exampleTwoMeaning = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ترجمة المثال 2") })
+        Button(
+            enabled = original.isNotBlank() && meaning.isNotBlank() &&
+                exampleOne.isNotBlank() && exampleOneMeaning.isNotBlank() &&
+                exampleTwo.isNotBlank() && exampleTwoMeaning.isNotBlank(),
+            onClick = {
+                onAddWord(
+                    WordEntry(
+                        id = "custom-${java.util.UUID.randomUUID()}",
+                        languageCode = "ru",
+                        unitId = "custom",
+                        lessonId = "custom",
+                        original = original.trim(),
+                        ipa = ipa.ifBlank { "غير محدد" },
+                        arabicPronunciation = arabicPronunciation.ifBlank { "غير محدد" },
+                        primaryMeaning = meaning.trim(),
+                        additionalMeanings = emptyList(),
+                        partOfSpeech = PartOfSpeech.OTHER,
+                        examples = listOf(
+                            ExampleSentence(exampleOne.trim(), exampleOneMeaning.trim(), ""),
+                            ExampleSentence(exampleTwo.trim(), exampleTwoMeaning.trim(), "")
+                        ),
+                        culturalNote = "أضافها المتعلم؛ تحتاج إلى مراجعة سياقية.",
+                        commonArabicSpeakerMistake = "لم يتم تحديد خطأ شائع بعد.",
+                        needsReview = true
+                    )
+                )
+                original = ""
+                meaning = ""
+                ipa = ""
+                arabicPronunciation = ""
+                exampleOne = ""
+                exampleOneMeaning = ""
+                exampleTwo = ""
+                exampleTwoMeaning = ""
+                savedMessage = "تمت إضافة الكلمة إلى بنكك المحلي، وعُلّمت للمراجعة."
+            }
+        ) { Text("حفظ الكلمة") }
+        if (savedMessage.isNotBlank()) Text(savedMessage, color = MaterialTheme.colorScheme.secondary)
+        Spacer(Modifier.height(12.dp))
+        Text("الكلمات المحفوظة: ${words.size}", style = MaterialTheme.typography.titleMedium)
+        words.filter {
             it.original.contains(query, true) || it.primaryMeaning.contains(query, true)
         }.forEach { word ->
             Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onWord(word.id) }) {
