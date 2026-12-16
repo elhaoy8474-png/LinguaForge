@@ -45,6 +45,8 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
             timesCorrect = previous.timesCorrect + if (quality >= 3) 1 else 0
         )
         dao.upsertWordProgress(updated)
+        val answerXp = when (quality) { 5 -> 5; 4 -> 4; 3 -> 3; else -> 0 }
+        recordDailyActivity("ru", answerXp, today, activityIncrement = 1)
         return updated
     }
 
@@ -66,7 +68,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
                 score = score
             )
         )
-        if (!wasAlreadyCompleted) recordDailyActivity(languageCode, xpEarned, today)
+        if (!wasAlreadyCompleted) recordDailyActivity(languageCode, xpEarned, today, activityIncrement = 0)
     }
 
     suspend fun getDailyChallenge(today: LocalDate = LocalDate.now()): DailyChallengeEntity? =
@@ -91,16 +93,18 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
                 completedAtEpochMillis = System.currentTimeMillis()
             )
         )
-        recordDailyActivity("ru", scoreOutOfFive * 20, today)
+        recordDailyActivity("ru", scoreOutOfFive * 20, today, activityIncrement = 0)
         return true
     }
 
     suspend fun recordDailyActivity(
         languageCode: String,
         xpEarned: Int,
-        today: LocalDate = LocalDate.now()
+        today: LocalDate = LocalDate.now(),
+        activityIncrement: Int = 1
     ) {
         require(xpEarned >= 0)
+        require(activityIncrement >= 0)
         val current = dao.getLanguageStats(languageCode) ?: LanguageStatsEntity(languageCode)
         val streak = StreakCalculator.recordActivity(
             StreakState(
@@ -109,9 +113,12 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
             ),
             today
         )
+        val sameDay = current.lastActivityEpochDay == today.toEpochDay()
         dao.upsertLanguageStats(
             current.copy(
                 xp = current.xp + xpEarned,
+                dailyXp = (if (sameDay) current.dailyXp else 0) + xpEarned,
+                dailyActivityCount = (if (sameDay) current.dailyActivityCount else 0) + activityIncrement,
                 streakCount = streak.count,
                 lastActivityEpochDay = streak.lastActivityDate?.toEpochDay()
             )
