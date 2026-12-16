@@ -7,14 +7,14 @@ Last updated: 2026-12-17
 - [x] Default branch: `main`
 - [x] README and progress ledger
 - [x] GitHub Actions Android CI workflow added
-- [ ] First green CI run / APK artifact
-- [x] GitHub Actions build environment reaches Gradle task execution
+- [x] Green GitHub Actions CI run and debug APK artifact uploaded
+- [x] Unit tests executed: 26 passed, 0 failed
 
 ## Implemented source
 
 | Area | Status | Evidence / notes |
 |---|---|---|
-| Android project scaffold | 🟡 Source added; CI executing | Single app module, Kotlin, Compose, Material 3, minSdk 26 |
+| Android project scaffold | ✅ CI build passed | Single app module, Kotlin, Compose, Material 3, minSdk 26 |
 | Theme and Arabic RTL | 🟡 Initial implementation | Purple/green/pink palette; foreign text rendered LTR |
 | Navigation and screen routes | 🟡 12 routes added | Language, home, units, lesson, result, word, review, bank, conversations, challenge, stats, settings |
 | MVVM layer | 🟡 Implemented | LearningViewModel + factory, repositories, AppContainer |
@@ -35,7 +35,7 @@ Last updated: 2026-12-17
 | Daily reminders | 🟡 WorkManager implementation added | One-time chain reschedules daily; Android 13+ notification permission requested from settings |
 | Custom vocabulary | 🟡 Implemented | Two examples required; saved locally; marked needsReview |
 | Per-language progress reset | 🟡 Implemented | Confirmation dialog; resets progress only, not content |
-| Unit tests | 🟡 26 test cases authored; first CI execution exposed two incorrect SM-2 expectations, now corrected | SM-2, streak, pronunciation, lesson rules, Russian content invariants |
+| Unit tests | ✅ 26 passed, 0 failed | Verified by Gradle test report; SM-2, streak, pronunciation, lesson rules, Russian content invariants |
 | Korean and Italian content | ⬜ Not started | Deliberately deferred until Russian path is complete |
 
 ## Russian content inventory
