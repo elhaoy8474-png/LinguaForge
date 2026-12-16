@@ -197,6 +197,7 @@ fun LinguaForgeApp(container: AppContainer) {
                 composable(Routes.CHALLENGE) {
                     ChallengeScreen(
                         speak = { container.textToSpeechController.speak(it) },
+                        loadExisting = { container.progressRepository.getDailyChallenge() },
                         onComplete = { score ->
                             scope.launch {
                                 val firstCompletion = container.progressRepository.completeDailyChallenge(score)
@@ -641,7 +642,7 @@ private fun ConversationsScreen(speak: (String) -> Boolean) {
 }
 
 @Composable
-private fun ChallengeScreen(speak: (String) -> Boolean, onComplete: (Int) -> Unit) {
+private fun ChallengeScreen(speak: (String) -> Boolean, loadExisting: suspend () -> com.linguaforge.data.local.DailyChallengeEntity?, onComplete: (Int) -> Unit) {
     val daily = remember {
         val seed = Math.floorMod(LocalDate.now().toEpochDay(), RussianA0Content.words.size.toLong()).toInt()
         (0 until 5).map { offset -> RussianA0Content.words[(seed + offset * 7) % RussianA0Content.words.size] }
@@ -651,7 +652,7 @@ private fun ChallengeScreen(speak: (String) -> Boolean, onComplete: (Int) -> Uni
     Page("التحدي اليومي") {
         if (current >= daily.size) {
             Text("نتيجتك: $score من 5")
-            Text("اكتمل تحدي اليوم. تُحتسب 20 نقطة XP لكل إجابة صحيحة، مرة واحدة في اليوم.")
+            Text(if (alreadyCompleted) "لقد أكملت تحدي اليوم بالفعل. نتيجتك المحفوظة: $score من 5." else "اكتمل تحدي اليوم. تُحتسب 20 نقطة XP لكل إجابة صحيحة، مرة واحدة في اليوم.")
         } else {
             val item = daily[current]
             Text("السؤال ${current + 1} من 5")
