@@ -39,6 +39,9 @@ interface LinguaForgeDao {
     @Query("SELECT * FROM language_stats WHERE languageCode = :languageCode LIMIT 1")
     fun observeLanguageStats(languageCode: String): Flow<LanguageStatsEntity?>
 
+    @Query("SELECT * FROM language_stats WHERE languageCode = :languageCode LIMIT 1")
+    suspend fun getLanguageStats(languageCode: String): LanguageStatsEntity?
+
     /**
      * Content writes are deliberately isolated from progress writes. This
      * transaction only touches word_content and cannot reset word_progress.
