@@ -2,6 +2,7 @@ package com.linguaforge
 
 import android.content.Context
 import com.linguaforge.core.speech.TextToSpeechController
+import com.linguaforge.core.speech.SpeechRecognitionController
 import com.linguaforge.data.local.LinguaForgeDatabase
 import com.linguaforge.data.repository.ContentRepository
 import com.linguaforge.data.repository.ProgressRepository
@@ -14,4 +15,5 @@ class AppContainer(context: Context) {
     val progressRepository = ProgressRepository(dao)
     val settingsRepository = UserSettingsRepository(context)
     val textToSpeechController = TextToSpeechController(context)
+    val speechRecognitionController = SpeechRecognitionController(context)
 }
