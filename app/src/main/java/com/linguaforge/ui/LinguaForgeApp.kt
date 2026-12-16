@@ -171,6 +171,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         },
                         recordAnswer = { wordId, quality -> scope.launch { container.progressRepository.recordWordAnswer(wordId, quality) } },
                         recognize = { callback -> container.speechRecognitionController.start(callback) },
+                        ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { container.textToSpeechController.speak(it) }
                     )
                 }
@@ -294,7 +295,7 @@ private fun UnitsScreen(onLesson: (String) -> Unit) {
 }
 
 @Composable
-private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: (Int, Boolean) -> Unit, recordAnswer: (String, Int) -> Unit, recognize: ((SpeechInputResult) -> Unit) -> Boolean, speak: (String) -> Boolean) {
+private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: (Int, Boolean) -> Unit, recordAnswer: (String, Int) -> Unit, recognize: ((SpeechInputResult) -> Unit) -> Boolean, ttsReady: Boolean, speak: (String) -> Boolean) {
     val lesson = RussianA0Content.lessons.firstOrNull { it.id == lessonId }
     if (lesson == null) {
         Page("الدرس غير موجود") { Text("تعذر العثور على هذا الدرس في المحتوى الحالي.") }
@@ -310,6 +311,7 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
     var pronunciationScore by rememberSaveable(lessonId) { mutableIntStateOf(-1) }
     var speechMessage by rememberSaveable(lessonId) { mutableStateOf("") }
     val context = LocalContext.current
+    val word = items.getOrNull(index)
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             recognize { result ->
@@ -326,7 +328,6 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
             }
         } else speechMessage = "لم يتم منح إذن الميكروفون. يمكنك تخطي سؤال النطق."
     }
-    val word = items.getOrNull(index)
     if (word == null || endedByMistake) {
         Page("انتهى الدرس") {
             Text(if (endedByMistake) "تم نقل الكلمة المتعثرة إلى المراجعة. انتهى الدرس وفق قاعدة المحاولات الثلاث." else "أحسنت! أكملت عناصر هذا الدرس.")
@@ -342,8 +343,24 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.End) {
                 ForeignText(word.original, MaterialTheme.typography.headlineMedium)
                 Text("النطق: ${word.arabicPronunciation}")
-                Button(onClick = { speak(word.original) }, enabled = ttsStatusForButton()) { Text("🔊 استمع") }
-                if (ExerciseType.entries[index % ExerciseType.entries.size] == ExerciseType.PRONUNCIATION) {\n                    Button(onClick = {\n                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {\n                            recognize { result ->\n                                when (result) {\n                                    is SpeechInputResult.Recognized -> { recognizedText = result.text; pronunciationScore = PronunciationScorer.score(word.original, result.text); speechMessage = "" }\n                                    SpeechInputResult.PermissionRequired -> speechMessage = "يلزم إذن الميكروفون."\n                                    SpeechInputResult.RecognitionUnavailable -> speechMessage = "التعرف على الكلام غير متاح؛ يمكنك التخطي."\n                                    is SpeechInputResult.Failed -> speechMessage = "تعذر التعرف على الكلام."\n                                }\n                            }\n                        } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)\n                    }) { Text("🎙 تحدث الآن") }\n                    if (recognizedText.isNotBlank()) Text("ما سمعه الجهاز: $recognizedText • التشابه: $pronunciationScore%")\n                    if (speechMessage.isNotBlank()) Text(speechMessage, color = MaterialTheme.colorScheme.error)\n                }\n                if (revealed) {
+                Button(onClick = { speak(word.original) }, enabled = ttsReady) { Text("🔊 استمع") }
+                if (ExerciseType.entries[index % ExerciseType.entries.size] == ExerciseType.PRONUNCIATION) {
+                    Button(onClick = {
+                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            recognize { result ->
+                                when (result) {
+                                    is SpeechInputResult.Recognized -> { recognizedText = result.text; pronunciationScore = PronunciationScorer.score(word.original, result.text); speechMessage = "" }
+                                    SpeechInputResult.PermissionRequired -> speechMessage = "يلزم إذن الميكروفون."
+                                    SpeechInputResult.RecognitionUnavailable -> speechMessage = "التعرف على الكلام غير متاح؛ يمكنك التخطي."
+                                    is SpeechInputResult.Failed -> speechMessage = "تعذر التعرف على الكلام."
+                                }
+                            }
+                        } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                    }) { Text("🎙 تحدث الآن") }
+                    if (recognizedText.isNotBlank()) Text("ما سمعه الجهاز: $recognizedText • التشابه: $pronunciationScore%")
+                    if (speechMessage.isNotBlank()) Text(speechMessage, color = MaterialTheme.colorScheme.error)
+                }
+                if (revealed) {
                     Text(word.primaryMeaning, style = MaterialTheme.typography.titleLarge)
                     Text("IPA: ${word.ipa}")
                     Text(word.examples.first().original)
@@ -479,7 +496,10 @@ private fun ConversationsScreen(speak: (String) -> Boolean) {
 
 @Composable
 private fun ChallengeScreen(speak: (String) -> Boolean) {
-    val daily = remember {\n        val seed = Math.floorMod(LocalDate.now().toEpochDay(), RussianA0Content.words.size.toLong()).toInt()\n        (0 until 5).map { offset -> RussianA0Content.words[(seed + offset * 7) % RussianA0Content.words.size] }\n    }
+    val daily = remember {
+        val seed = Math.floorMod(LocalDate.now().toEpochDay(), RussianA0Content.words.size.toLong()).toInt()
+        (0 until 5).map { offset -> RussianA0Content.words[(seed + offset * 7) % RussianA0Content.words.size] }
+    }
     var current by rememberSaveable { mutableIntStateOf(0) }
     var score by rememberSaveable { mutableIntStateOf(0) }
     Page("التحدي اليومي") {
