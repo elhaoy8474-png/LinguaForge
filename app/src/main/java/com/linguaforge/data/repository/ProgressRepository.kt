@@ -18,6 +18,12 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
     fun observeDueWords(today: LocalDate): Flow<List<WordProgressEntity>> =
         dao.observeDueWords(today.toEpochDay())
 
+    fun displayedStreak(stats: LanguageStatsEntity, today: LocalDate = LocalDate.now()): Int =
+        StreakCalculator.displayedCount(
+            StreakState(stats.streakCount, stats.lastActivityEpochDay?.let { LocalDate.ofEpochDay(it) }),
+            today
+        )
+
     suspend fun recordWordAnswer(
         wordId: String,
         quality: Int,
@@ -50,6 +56,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
     ) {
         require(score in 0..100)
         require(xpEarned >= 0)
+        val wasAlreadyCompleted = dao.getLessonProgress(lessonId)?.isCompleted == true
         dao.upsertLessonProgress(
             LessonProgressEntity(
                 lessonId = lessonId,
@@ -58,7 +65,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
                 score = score
             )
         )
-        recordDailyActivity(languageCode, xpEarned, today)
+        if (!wasAlreadyCompleted) recordDailyActivity(languageCode, xpEarned, today)
     }
 
     suspend fun recordDailyActivity(
@@ -71,7 +78,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
         val streak = StreakCalculator.recordActivity(
             StreakState(
                 count = current.streakCount,
-                lastActivityDate = current.lastActivityEpochDay?.let(LocalDate::ofEpochDay)
+                lastActivityDate = current.lastActivityEpochDay?.let { LocalDate.ofEpochDay(it) }
             ),
             today
         )
