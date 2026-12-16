@@ -15,7 +15,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (::appContainer.isInitialized) appContainer.textToSpeechController.shutdown()
+        if (::appContainer.isInitialized) {
+            appContainer.speechRecognitionController.stop()
+            appContainer.textToSpeechController.shutdown()
+        }
         super.onDestroy()
     }
 }
