@@ -103,7 +103,13 @@ fun LinguaForgeApp(container: AppContainer) {
     }
     LaunchedEffect(ttsStatus) {
         if (ttsStatus == TtsStatus.LanguageUnavailable || ttsStatus == TtsStatus.EngineUnavailable) {
-            snackbar.showSnackbar("الصوت الروسي غير متاح. ثبّت بيانات محرك النطق من إعدادات الجهاز.")
+            val action = snackbar.showSnackbar(
+                message = "الصوت الروسي غير متاح. ثبّت بيانات محرك النطق من إعدادات الجهاز.",
+                actionLabel = "الإعدادات"
+            )
+            if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
+                nav.navigate(Routes.SETTINGS)
+            }
         }
     }
 
@@ -312,6 +318,13 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
     var speechMessage by rememberSaveable(lessonId) { mutableStateOf("") }
     val context = LocalContext.current
     val word = items.getOrNull(index)
+    if (word == null || endedByMistake) {
+        Page("انتهى الدرس") {
+            Text(if (endedByMistake) "تم نقل الكلمة المتعثرة إلى المراجعة. انتهى الدرس وفق قاعدة المحاولات الثلاث." else "أحسنت! أكملت عناصر هذا الدرس.")
+            Button(onClick = { onFinished((correctCount * 100 / items.size).coerceIn(0, 100), !endedByMistake) }) { Text("متابعة") }
+        }
+        return
+    }
     val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             recognize { result ->
@@ -327,13 +340,6 @@ private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished:
                 }
             }
         } else speechMessage = "لم يتم منح إذن الميكروفون. يمكنك تخطي سؤال النطق."
-    }
-    if (word == null || endedByMistake) {
-        Page("انتهى الدرس") {
-            Text(if (endedByMistake) "تم نقل الكلمة المتعثرة إلى المراجعة. انتهى الدرس وفق قاعدة المحاولات الثلاث." else "أحسنت! أكملت عناصر هذا الدرس.")
-            Button(onClick = { onFinished((correctCount * 100 / items.size).coerceIn(0, 100), !endedByMistake) }) { Text("متابعة") }
-        }
-        return
     }
     Page(lesson.titleArabic) {
         Text("السؤال ${index + 1} من ${items.size}")
