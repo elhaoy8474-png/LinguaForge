@@ -239,7 +239,7 @@ fun LinguaForgeApp(container: AppContainer) {
                     StatsScreen(
                         xp = languageStats?.xp ?: 0,
                         dailyXp = languageStats?.dailyXp ?: 0,
-                        streak = languageStats?.let { container.progressRepository.displayedStreak(it) } ?: 0,
+                        streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         dailyCount = languageStats?.dailyActivityCount ?: 0,
                         dailyGoal = settings.dailyGoal,
                         dueCount = dueProgress.size
