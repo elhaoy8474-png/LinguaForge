@@ -4,36 +4,78 @@ Last updated: 2026-12-17
 
 ## Repository
 - [x] Public GitHub repository created: `elhaoy8474-png/LinguaForge`
-- [x] Default branch confirmed: `main`
-- [x] Initial project scope documented
-- [ ] Android project scaffold and Gradle configuration
-- [ ] First Gradle sync/build in target CodeAssist environment
+- [x] Default branch: `main`
+- [x] README and progress ledger
+- [x] GitHub Actions Android CI workflow added
+- [ ] First green CI run / APK artifact
 
-## Implementation
+## Implemented source
+
 | Area | Status | Evidence / notes |
 |---|---|---|
-| Product scope and architecture constraints | ✅ Documented | README.md |
-| Core SM-2 scheduler | 🟡 Implemented, tests authored but not run | Sm2Scheduler.kt; original ease formula and 1/6-day intervals |
-| Streak date rules | 🟡 Implemented, tests authored but not run | StreakCalculator.kt |
-| Pronunciation similarity | 🟡 Implemented, tests authored but not run | PronunciationScorer.kt; normalized Levenshtein 0–100 |
-| Learning content models | 🟡 Implemented, not compiled | ContentModels.kt; lesson/conversation size invariants |
-| Russian learning content (55–75 items) | ⬜ Not started | Russian only before Korean/Italian |
-| Room entities/DAOs/repositories | ⬜ Not started | Content separated from progress |
-| Compose screens (12) | ⬜ Not started | RTL/LTR handling required |
-| TTS / SpeechRecognizer | ⬜ Not started | Device-dependent; manual verification required |
-| Unit tests | 🟡 Test source authored, not executed | SM-2, streak boundaries, pronunciation scoring |
-| Build / APK | ⚠️ Not verified | No Android Gradle runtime available in this workspace |
+| Android project scaffold | 🟡 Source added; CI pending | Single app module, Kotlin, Compose, Material 3, minSdk 26 |
+| Theme and Arabic RTL | 🟡 Initial implementation | Purple/green/pink palette; foreign text rendered LTR |
+| Navigation and screen routes | 🟡 12 routes added | Language, home, units, lesson, result, word, review, bank, conversations, challenge, stats, settings |
+| Russian A0 content | 🟡 Seed content authored | 48 vocabulary items across 3 units / 6 lessons; 12 alphabet-sound cards |
+| Russian conversations | 🟡 Seed content authored | 5 scenarios; 3 steps each; 3 replies per step |
+| SM-2 scheduler | 🟡 Implemented; tests authored | Ease 2.5 / min 1.3; intervals 1, 6, then previous × updated ease |
+| Streak rules | 🟡 Implemented; tests authored | Same day idempotent; yesterday increments; older gap restarts; stale display is zero |
+| Six exercise modes | 🟡 UI logic added; device testing pending | Listening, multiple choice, word order, matching, writing, pronunciation |
+| Retry / unanswered rules | 🟡 Implemented in lesson flow | Up to 3 attempts; third wrong queues for review and ends lesson; skip uses quality 1 |
+| Pronunciation score | 🟡 Implemented; tests authored | Normalized Levenshtein similarity 0–100 |
+| Room persistence | 🟡 Entities / DAO / database added | Content, word progress, lesson progress, language stats, daily challenge are separate tables |
+| Content update safety | 🟡 Implemented in DAO design | Content upserts do not delete or overwrite progress rows |
+| DataStore settings | 🟡 Implemented | Language, theme, speech rate, daily goal, reminder preference/time |
+| Text-to-speech | 🟡 Android controller added | 0.7× / 1.0× / 1.3×; unavailable state disables speech buttons and links to settings |
+| Speech recognition | 🟡 Android controller added | Microphone permission requested only when pronunciation exercise is tapped |
+| Daily challenge | 🟡 Implemented | Stable five-word daily set; saved once per local date; 2× XP |
+| Daily reminders | 🟡 WorkManager implementation added | One-time chain reschedules daily; Android 13+ notification permission requested from settings |
+| Custom vocabulary | 🟡 Implemented | Two examples required; saved locally; marked needsReview |
+| Per-language progress reset | 🟡 Implemented | Confirmation dialog; resets progress only, not content |
+| Unit tests | 🟡 26 test cases authored; not yet executed | SM-2, streak, pronunciation, lesson rules, Russian content invariants |
+| Korean and Italian content | ⬜ Not started | Deliberately deferred until Russian path is complete |
 
-## Implementation notes
-- SM-2: initial ease 2.5, minimum 1.3; successful repetitions use 1-day then 6-day intervals and thereafter the updated ease factor. Quality 1 resets the repetition count; quality 3 passes but lowers ease.
-- Streak: same-day activity is idempotent; yesterday increments; a gap of two or more days restarts at one. Display is zero after a gap longer than one day.
-- Pronunciation: case-insensitive, trimmed, normalized Levenshtein similarity.
-- Content schema is separate from learner progress by design. Content upserts must never overwrite progress rows.
+## Russian content inventory
+- 48 vocabulary items: 16 per unit.
+- 3 A0 units, 2 lessons per unit, 8 items per lesson.
+- 12 alphabet/sound cards (starter set, not the complete 33-letter alphabet).
+- 5 dialogue scenarios: café, airport, hotel, restaurant, shopping.
+- 4 entries are flagged `needsReview: true` for linguistic/context review.
 
-## Rules for status
-- ✅ Implemented and verified.
-- 🟡 Implemented but not fully verified.
+## CI / build
+- Workflow: `.github/workflows/android.yml`
+- Current GitHub Actions run: queued (run #9); no result available yet.
+- Gradle plugin/dependency versions are provisional and must be checked against the versions bundled with the user's CodeAssist environment.
+- No successful Gradle sync, unit-test run, or APK build is claimed yet.
+
+## Known incomplete items
+- Weekly/monthly statistics charts and full event history.
+- Word detail is currently a navigable detail page, not yet a modal bottom sheet.
+- Review queue UI is wired to due records, but needs a complete review-session interaction flow.
+- Some lesson exercise types need device-level UX validation; matching currently uses a choice-based pairing interaction.
+- Settings reset is implemented; language selection UI keeps Korean/Italian locked until Russian is complete.
+- Manual device testing is still required for TTS engine availability, speech recognition, microphone permission, notification permission, and scheduled notification delivery.
+
+## Manual verification checklist
+1. Open app; confirm Arabic layout and Russian text direction.
+2. Confirm all 3 units, 6 lessons, 48 words and 12 sound cards render.
+3. Complete a lesson with first-try answers; confirm XP, daily count and streak update.
+4. Answer incorrectly twice then correctly; confirm quality 3 scheduling.
+5. Answer incorrectly three times; confirm lesson ends and word enters review.
+6. Skip an item; confirm quality 1 and next-day due date.
+7. Test all six exercise modes, especially speech recognition and sentence ordering.
+8. Test TTS with Russian data installed and with language data unavailable.
+9. Deny microphone permission; confirm the lesson can continue by skipping.
+10. Complete the daily challenge twice on the same date; confirm XP is awarded only once.
+11. Enable a reminder, grant notifications, and verify delivery at the selected local time.
+12. Add a custom word, restart the app, and confirm it remains in the word bank.
+13. Reset Russian progress; confirm content and custom words remain while progress is cleared.
+14. Test on Android 12 and Android 13+ for notification permission behavior.
+
+## Status definitions
+- ✅ Implemented and verified by executed tests/build/device run.
+- 🟡 Source implemented; verification incomplete.
 - ⚠️ Requires device/runtime verification.
 - ⬜ Not implemented.
 
-Never mark a feature complete based on source creation alone. Device-dependent behavior must include a manual test checklist. Do not claim Gradle sync, tests, or APK build unless actually executed.
+Never promote 🟡 to ✅ without actual test/build/device evidence.
