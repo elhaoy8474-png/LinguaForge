@@ -93,6 +93,7 @@ private object Routes {
 @Composable
 fun LinguaForgeApp(container: AppContainer) {
     val nav = rememberNavController()
+    val appContext = LocalContext.current
     val settings by container.settingsRepository.settings.collectAsState(
         initial = com.linguaforge.data.settings.UserSettings()
     )
@@ -249,6 +250,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         reminderTime = settings.reminderTime,
                         onReminder = { enabled, time -> scope.launch { container.settingsRepository.setReminder(enabled, time) } },
                         onReset = { scope.launch { container.progressRepository.resetLanguageProgress(settings.selectedLanguage) } },
+                        onOpenTtsSettings = { container.textToSpeechController.openTtsSettings(appContext) },
                         onDarkTheme = { scope.launch { container.settingsRepository.setDarkTheme(it) } },
                         onSpeechRate = {
                             scope.launch { container.settingsRepository.setSpeechRate(it) }
@@ -840,6 +842,7 @@ private fun SettingsScreen(
     reminderTime: String,
     onReminder: (Boolean, String) -> Unit,
     onReset: () -> Unit,
+    onOpenTtsSettings: () -> Unit,
     onDarkTheme: (Boolean) -> Unit,
     onSpeechRate: (Float) -> Unit,
     onDailyGoal: (Int) -> Unit
@@ -856,6 +859,7 @@ private fun SettingsScreen(
         Text("المظهر")
         Button(onClick = { onDarkTheme(!darkTheme) }) { Text(if (darkTheme) "التبديل إلى الفاتح" else "التبديل إلى الداكن") }
         Text("سرعة النطق")
+        TextButton(onClick = onOpenTtsSettings) { Text("فتح إعدادات محرك النطق في الجهاز") }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0.7f, 1.0f, 1.3f).forEach { rate ->
                 Button(onClick = { onSpeechRate(rate) }) { Text("${rate}x") }
