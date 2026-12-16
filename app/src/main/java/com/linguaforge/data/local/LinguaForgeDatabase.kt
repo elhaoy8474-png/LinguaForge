@@ -10,7 +10,8 @@ import androidx.room.RoomDatabase
         WordContentEntity::class,
         WordProgressEntity::class,
         LessonProgressEntity::class,
-        LanguageStatsEntity::class
+        LanguageStatsEntity::class,
+        DailyChallengeEntity::class
     ],
     version = 1,
     exportSchema = true
