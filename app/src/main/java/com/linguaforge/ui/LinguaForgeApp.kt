@@ -384,10 +384,7 @@ private fun LessonScreen(
     }
 
     val items = lesson.wordEntryIds.mapNotNull { id -> RussianA0Content.words.firstOrNull { it.id == id } }
-    var index by rememberSaveable(lessonId) { mutableIntStateOf(0) }
-    var attempts by rememberSaveable(lessonId) { mutableIntStateOf(0) }
-    var correctCount by rememberSaveable(lessonId) { mutableIntStateOf(0) }
-    var endedByMistake by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var session by remember(lessonId) { mutableStateOf(LessonSession(items.map { it.id })) }
     var selectedAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
     var writingAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
     var orderedTokens by rememberSaveable(lessonId) { mutableStateOf(emptyList<String>()) }
@@ -395,8 +392,13 @@ private fun LessonScreen(
     var pronunciationScore by rememberSaveable(lessonId) { mutableIntStateOf(-1) }
     var feedback by rememberSaveable(lessonId) { mutableStateOf("") }
 
+    val index = session.currentIndex
+    val attempts = session.currentAttempts
+    val correctCount = session.completedQualities.count { it.value >= 3 }
+    val endedByMistake = session.reviewQueue.isNotEmpty()
     val word = items.getOrNull(index)
-    if (word == null || endedByMistake) {
+
+    if (word == null || session.isEnded) {
         Page("انتهى الدرس") {
             Text(
                 if (endedByMistake) {
@@ -408,7 +410,7 @@ private fun LessonScreen(
             Button(
                 onClick = {
                     val score = if (items.isEmpty()) 0 else (correctCount * 100 / items.size).coerceIn(0, 100)
-                    onFinished(score, !endedByMistake)
+                    onFinished(score, session.reviewQueue.isEmpty() && session.currentIndex >= items.size)
                 }
             ) { Text("متابعة") }
         }
@@ -443,26 +445,29 @@ private fun LessonScreen(
         }
     }
 
+    fun clearAnswerState() {
+        selectedAnswer = ""
+        writingAnswer = ""
+        orderedTokens = emptyList()
+        recognizedText = ""
+        pronunciationScore = -1
+        feedback = ""
+    }
+
     fun advance(correct: Boolean) {
-        if (correct) {
-            recordAnswer(word.id, if (attempts == 0) 5 else 3)
-            correctCount += 1
-            index += 1
-            attempts = 0
-            selectedAnswer = ""
-            writingAnswer = ""
-            orderedTokens = emptyList()
-            recognizedText = ""
-            pronunciationScore = -1
-            feedback = ""
-        } else {
-            attempts += 1
-            if (attempts >= 3) {
+        val (nextSession, result) = LessonEngine.submitAnswer(session, correct)
+        session = nextSession
+        when (result) {
+            is LessonAnswerResult.Completed -> {
+                recordAnswer(word.id, result.quality)
+                clearAnswerState()
+            }
+            is LessonAnswerResult.Retry -> {
+                feedback = "ليست صحيحة بعد. حاول مرة أخرى؛ المتبقي: ${result.attemptsRemaining}."
+            }
+            LessonAnswerResult.MovedToReviewAndEnded -> {
                 recordAnswer(word.id, 1)
-                endedByMistake = true
-                feedback = "تم استنفاد المحاولات الثلاث."
-            } else {
-                feedback = "ليست صحيحة بعد. حاول مرة أخرى؛ المتبقي: ${3 - attempts}."
+                feedback = "تم استنفاد المحاولات الثلاث ونقل الكلمة للمراجعة."
             }
         }
     }
@@ -494,21 +499,15 @@ private fun LessonScreen(
                 Spacer(Modifier.height(8.dp))
                 ForeignText(word.original, MaterialTheme.typography.headlineMedium)
                 Text("النطق التقريبي: ${word.arabicPronunciation}")
-                if (exerciseType == ExerciseType.LISTENING) {
-                    Button(onClick = { speak(word.original) }, enabled = ttsReady) {
-                        Text("🔊 استمع إلى الكلمة")
-                    }
-                } else if (exerciseType != ExerciseType.PRONUNCIATION) {
-                    Button(onClick = { speak(word.original) }, enabled = ttsReady) {
-                        Text("🔊 تشغيل النطق")
-                    }
+                if (exerciseType != ExerciseType.PRONUNCIATION) {
+                    Button(onClick = { speak(word.original) }, enabled = ttsReady) { Text("🔊 تشغيل النطق") }
                 }
 
                 when (exerciseType) {
                     ExerciseType.LISTENING, ExerciseType.MULTIPLE_CHOICE, ExerciseType.MATCHING -> {
                         choices.forEach { option ->
                             val label = if (exerciseType == ExerciseType.MATCHING) {
-                                "${option.original}  —  ${option.primaryMeaning}"
+                                "${option.original} — ${option.primaryMeaning}"
                             } else option.primaryMeaning
                             TextButton(onClick = { selectedAnswer = option.id }) {
                                 Text(if (selectedAnswer == option.id) "● $label" else label)
@@ -516,11 +515,11 @@ private fun LessonScreen(
                         }
                     }
                     ExerciseType.WORD_ORDER -> {
-                        Text("الجملة المستهدفة تتكون من ${sentenceTokens.size} كلمات.")
+                        Text("رتّب كلمات المثال التالي:")
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             scrambledTokens.forEach { token ->
                                 TextButton(
-                                    enabled = token !in orderedTokens || sentenceTokens.count { it == token } > orderedTokens.count { it == token },
+                                    enabled = sentenceTokens.count { it == token } > orderedTokens.count { it == token },
                                     onClick = { orderedTokens = orderedTokens + token }
                                 ) { Text(token) }
                             }
@@ -566,9 +565,7 @@ private fun LessonScreen(
                     }
                 }
 
-                if (feedback.isNotBlank()) {
-                    Text(feedback, color = MaterialTheme.colorScheme.secondary)
-                }
+                if (feedback.isNotBlank()) Text(feedback, color = MaterialTheme.colorScheme.secondary)
                 Button(
                     onClick = {
                         val correct = when (exerciseType) {
@@ -583,15 +580,9 @@ private fun LessonScreen(
                     enabled = canCheck
                 ) { Text("تحقق من الإجابة") }
                 TextButton(onClick = {
+                    session = LessonEngine.markUnanswered(session)
                     recordAnswer(word.id, 1)
-                    index += 1
-                    attempts = 0
-                    selectedAnswer = ""
-                    writingAnswer = ""
-                    orderedTokens = emptyList()
-                    recognizedText = ""
-                    pronunciationScore = -1
-                    feedback = ""
+                    clearAnswerState()
                 }) { Text("تخطي السؤال") }
                 TextButton(onClick = { onWord(word.id) }) { Text("تفاصيل الكلمة") }
             }
