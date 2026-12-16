@@ -10,12 +10,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -149,7 +151,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         onReview = { nav.navigate(Routes.REVIEW) },
                         onChallenge = { nav.navigate(Routes.CHALLENGE) },
                         streak = languageStats?.let { container.progressRepository.displayedStreak(it) } ?: 0,
-                        xp = languageStats?.xp ?: 0
+                        xp = languageStats?.xp ?: 0,
+                        dailyCount = languageStats?.dailyActivityCount ?: 0,
+                        dailyGoal = settings.dailyGoal
                     )
                 }
                 composable(Routes.LANGUAGE) {
@@ -206,7 +210,16 @@ fun LinguaForgeApp(container: AppContainer) {
                         }
                     )
                 }
-                composable(Routes.STATS) { StatsScreen() }
+                composable(Routes.STATS) {
+                    StatsScreen(
+                        xp = languageStats?.xp ?: 0,
+                        dailyXp = languageStats?.dailyXp ?: 0,
+                        streak = languageStats?.let { container.progressRepository.displayedStreak(it) } ?: 0,
+                        dailyCount = languageStats?.dailyActivityCount ?: 0,
+                        dailyGoal = settings.dailyGoal,
+                        dueCount = dueProgress.size
+                    )
+                }
                 composable(Routes.SETTINGS) {
                     SettingsScreen(
                         darkTheme = settings.darkTheme,
@@ -238,7 +251,7 @@ private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, streak: Int, xp: Int) {
+private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
     Page("LinguaForge") {
         Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -248,6 +261,17 @@ private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: ()
                 Text("🇷🇺 الروسية • المستوى A0", style = MaterialTheme.typography.headlineSmall)
                 Text("48 كلمة وعبارة، و12 بطاقة للحروف والأصوات.")
                 Text("🔥 $streak يوم متتالٍ  •  ⭐ $xp XP")
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("هدف اليوم")
+                        Text("$dailyCount من $dailyGoal عناصر")
+                    }
+                    CircularProgressIndicator(
+                        progress = { (dailyCount.toFloat() / dailyGoal.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                        modifier = Modifier.size(58.dp),
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
                 Button(onClick = onStart) { Text("ابدأ التعلّم") }
             }
         }
@@ -675,11 +699,21 @@ private fun ChallengeScreen(speak: (String) -> Boolean, loadExisting: suspend ()
 }
 
 @Composable
-private fun StatsScreen() {
+private fun StatsScreen(
+    xp: Int,
+    dailyXp: Int,
+    streak: Int,
+    dailyCount: Int,
+    dailyGoal: Int,
+    dueCount: Int
+) {
     Page("الإحصائيات") {
-        Text("إحصائيات التعلم ستُعرض بعد ربط سجلات الجلسات وXP بقاعدة البيانات.")
-        Text("محتوى الروسية: ${RussianA0Content.words.size} كلمة وعبارة.")
-        Text("الوحدات: ${RussianA0Content.units.size} • الدروس: ${RussianA0Content.lessons.size}")
+        Text("إجمالي الخبرة: $xp XP", style = MaterialTheme.typography.titleLarge)
+        Text("خبرة اليوم: $dailyXp XP")
+        Text("السلسلة الحالية: $streak يوم")
+        Text("إنجاز الهدف اليومي: $dailyCount / $dailyGoal")
+        Text("كلمات مستحقة للمراجعة: $dueCount")
+        Text("البيانات محفوظة محلياً لكل لغة. الرسوم الأسبوعية والشهرية ستضاف بعد تسجيل سجل النشاط اليومي الكامل.")
     }
 }
 
