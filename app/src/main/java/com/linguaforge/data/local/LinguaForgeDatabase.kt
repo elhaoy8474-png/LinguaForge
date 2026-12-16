@@ -11,7 +11,8 @@ import androidx.room.RoomDatabase
         WordProgressEntity::class,
         LessonProgressEntity::class,
         LanguageStatsEntity::class,
-        DailyChallengeEntity::class
+        DailyChallengeEntity::class,
+        DailyActivityEntity::class
     ],
     version = 1,
     exportSchema = true
