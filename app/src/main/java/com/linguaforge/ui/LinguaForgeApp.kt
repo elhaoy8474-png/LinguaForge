@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -103,6 +104,8 @@ fun LinguaForgeApp(container: AppContainer) {
     val ttsStatus by container.textToSpeechController.status.collectAsState()
     val languageStats by learningViewModel.russianStats.collectAsState()
     val dueProgress by learningViewModel.dueRussianWords.collectAsState()
+    val weeklyActivity by learningViewModel.weeklyActivity.collectAsState()
+    val monthlyActivity by learningViewModel.monthlyActivity.collectAsState()
     val vocabulary by container.contentRepository.observeWords("ru").collectAsState(initial = RussianA0Content.words)
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -242,7 +245,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         dailyCount = languageStats?.dailyActivityCount ?: 0,
                         dailyGoal = settings.dailyGoal,
-                        dueCount = dueProgress.size
+                        dueCount = dueProgress.size,
+                        weeklyActivity = weeklyActivity,
+                        monthlyActivity = monthlyActivity
                     )
                 }
                 composable(Routes.SETTINGS) {
@@ -816,7 +821,9 @@ private fun StatsScreen(
     streak: Int,
     dailyCount: Int,
     dailyGoal: Int,
-    dueCount: Int
+    dueCount: Int,
+    weeklyActivity: List<com.linguaforge.data.local.DailyActivityEntity>,
+    monthlyActivity: List<com.linguaforge.data.local.DailyActivityEntity>
 ) {
     Page("الإحصائيات") {
         Text("إجمالي الخبرة: $xp XP", style = MaterialTheme.typography.titleLarge)
@@ -824,7 +831,24 @@ private fun StatsScreen(
         Text("السلسلة الحالية: $streak يوم")
         Text("إنجاز الهدف اليومي: $dailyCount / $dailyGoal")
         Text("كلمات مستحقة للمراجعة: $dueCount")
-        Text("البيانات محفوظة محلياً لكل لغة. الرسوم الأسبوعية والشهرية ستضاف بعد تسجيل سجل النشاط اليومي الكامل.")
+        Spacer(Modifier.height(12.dp))
+        Text("آخر 7 أيام", style = MaterialTheme.typography.titleLarge)
+        (6 downTo 0).forEach { offset ->
+            val date = LocalDate.now().minusDays(offset.toLong())
+            val activity = weeklyActivity.firstOrNull { it.dateEpochDay == date.toEpochDay() }
+            Column(Modifier.fillMaxWidth().padding(vertical = 3.dp), horizontalAlignment = Alignment.End) {
+                Text("${date.dayOfMonth}/${date.monthValue} — ${activity?.completedItems ?: 0} عنصر • ${activity?.xpEarned ?: 0} XP")
+                LinearProgressIndicator(
+                    progress = { ((activity?.completedItems ?: 0).toFloat() / dailyGoal.coerceAtLeast(1)).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("آخر 30 يوماً", style = MaterialTheme.typography.titleLarge)
+        Text("العناصر المكتملة: ${monthlyActivity.sumOf { it.completedItems }}")
+        Text("XP المكتسب: ${monthlyActivity.sumOf { it.xpEarned }}")
+        Text("أيام النشاط: ${monthlyActivity.count { it.completedItems > 0 }}")
     }
 }
 
