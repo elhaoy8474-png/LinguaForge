@@ -89,6 +89,7 @@ fun LinguaForgeApp(container: AppContainer) {
     )
     val ttsStatus by container.textToSpeechController.status.collectAsState()
     val languageStats by container.progressRepository.observeLanguageStats("ru").collectAsState(initial = null)
+    val dueProgress by container.progressRepository.observeDueWords(LocalDate.now()).collectAsState(initial = emptyList())
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
@@ -190,7 +191,7 @@ fun LinguaForgeApp(container: AppContainer) {
                 ) { entry ->
                     WordScreen(entry.arguments?.getString("wordId").orEmpty(), onBack = { nav.popBackStack() }, speak = { container.textToSpeechController.speak(it) })
                 }
-                composable(Routes.REVIEW) { ReviewScreen(onWord = { nav.navigate(Routes.word(it)) }) }
+                composable(Routes.REVIEW) { ReviewScreen(dueWordIds = dueProgress.map { it.wordId }, onWord = { nav.navigate(Routes.word(it)) }) }
                 composable(Routes.BANK) { BankScreen(onWord = { nav.navigate(Routes.word(it)) }) }
                 composable(Routes.CONVERSATIONS) { ConversationsScreen(speak = { container.textToSpeechController.speak(it) }) }
                 composable(Routes.CHALLENGE) {
@@ -568,16 +569,23 @@ private fun WordScreen(wordId: String, onBack: () -> Unit, speak: (String) -> Bo
 }
 
 @Composable
-private fun ReviewScreen(onWord: (String) -> Unit) {
+private fun ReviewScreen(dueWordIds: List<String>, onWord: (String) -> Unit) {
     Page("مراجعة الكلمات") {
-        val items = RussianA0Content.words.filter { it.needsReview }
-        Text("المحتوى الذي يحتاج مراجعة لغوية: ${items.size} عنصر")
-        items.forEach { word ->
+        val dueItems = dueWordIds.mapNotNull { id -> RussianA0Content.words.firstOrNull { it.id == id } }
+        Text("الكلمات المستحقة اليوم: ${dueItems.size}")
+        dueItems.forEach { word ->
             TextButton(onClick = { onWord(word.id) }) {
                 Text("${word.original} — ${word.primaryMeaning}")
             }
         }
-        Text("جدولة المراجعة SM-2 جاهزة في طبقة المنطق؛ ربطها بتقدم المستخدم قيد التنفيذ.")
+        val reviewItems = RussianA0Content.words.filter { it.needsReview }
+        Text("مواد معلّمة للمراجعة اللغوية: ${reviewItems.size}")
+        reviewItems.forEach { word ->
+            TextButton(onClick = { onWord(word.id) }) {
+                Text("${word.original} — ${word.primaryMeaning} ⚠")
+            }
+        }
+        if (dueItems.isEmpty()) Text("لا توجد كلمات مستحقة الآن. أكمل درساً لتكوين جدول مراجعة شخصي.")
     }
 }
 
