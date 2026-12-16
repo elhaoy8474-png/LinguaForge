@@ -166,7 +166,11 @@ fun LinguaForgeApp(container: AppContainer) {
                     )
                 }
                 composable(Routes.UNITS) {
-                    UnitsScreen(onLesson = { nav.navigate(Routes.lesson(it)) })
+                    UnitsScreen(
+                        onLesson = { nav.navigate(Routes.lesson(it)) },
+                        speak = { container.textToSpeechController.speak(it) },
+                        ttsReady = ttsStatus == TtsStatus.Ready
+                    )
                 }
                 composable(
                     Routes.LESSON,
@@ -317,7 +321,7 @@ private fun LanguageChoice(title: String, subtitle: String, selected: Boolean, o
 }
 
 @Composable
-private fun UnitsScreen(onLesson: (String) -> Unit) {
+private fun UnitsScreen(onLesson: (String) -> Unit, speak: (String) -> Boolean, ttsReady: Boolean) {
     Page("الوحدات الروسية") {
         RussianA0Content.units.forEach { unit ->
             Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
