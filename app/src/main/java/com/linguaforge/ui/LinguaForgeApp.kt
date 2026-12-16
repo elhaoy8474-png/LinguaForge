@@ -1,5 +1,6 @@
 package com.linguaforge.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,101 +10,502 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.linguaforge.AppContainer
+import com.linguaforge.core.content.ExerciseType
+import com.linguaforge.core.content.ru.RussianA0Content
+import com.linguaforge.core.learning.LessonEngine
+import com.linguaforge.core.learning.LessonSession
+import com.linguaforge.core.learning.LessonAnswerResult
+import com.linguaforge.core.learning.PronunciationScorer
+import com.linguaforge.core.speech.TtsStatus
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import java.time.LocalDate
+
+private object Routes {
+    const val HOME = "home"
+    const val LANGUAGE = "language"
+    const val UNITS = "units"
+    const val LESSON = "lesson/{lessonId}"
+    const val RESULT = "lesson-result"
+    const val WORD = "word/{wordId}"
+    const val REVIEW = "review"
+    const val BANK = "bank"
+    const val CONVERSATIONS = "conversations"
+    const val CHALLENGE = "challenge"
+    const val STATS = "stats"
+    const val SETTINGS = "settings"
+    fun lesson(id: String) = "lesson/$id"
+    fun word(id: String) = "word/$id"
+}
 
 @Composable
-fun LinguaForgeApp() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(20.dp),
-        horizontalAlignment = Alignment.End
-    ) {
-        Text(
-            text = "LinguaForge",
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.End
-        )
-        Text(
-            text = "تعلّم لغة جديدة، خطوة كل يوم",
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.End
-        )
-        Spacer(Modifier.height(24.dp))
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-        ) {
-            Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.End) {
-                Text("مسارك الحالي", style = MaterialTheme.typography.titleMedium)
-                Text("🇷🇺 الروسية • المستوى A0", style = MaterialTheme.typography.headlineSmall)
-                Text("سنبدأ بالحروف والتعارف، ثم الطعام والتسوق والتنقل.")
-                Spacer(Modifier.height(12.dp))
-                Button(onClick = { }) {
-                    Text("ابدأ التعلّم")
+fun LinguaForgeApp(container: AppContainer) {
+    val nav = rememberNavController()
+    val settings by container.settingsRepository.settings.collectAsState(
+        initial = com.linguaforge.data.settings.UserSettings()
+    )
+    val ttsStatus by container.textToSpeechController.status.collectAsState()
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val backStack by nav.currentBackStackEntryAsState()
+    val route = backStack?.destination?.route
+
+    LaunchedEffect(Unit) {
+        container.contentRepository.syncRussianA0()
+    }
+    LaunchedEffect(settings.selectedLanguage, settings.speechRate) {
+        container.textToSpeechController.setLanguage(settings.selectedLanguage)
+        container.textToSpeechController.setSpeechRate(settings.speechRate)
+    }
+    LaunchedEffect(ttsStatus) {
+        if (ttsStatus == TtsStatus.LanguageUnavailable || ttsStatus == TtsStatus.EngineUnavailable) {
+            snackbar.showSnackbar("الصوت الروسي غير متاح. ثبّت بيانات محرك النطق من إعدادات الجهاز.")
+        }
+    }
+
+    MaterialTheme {
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                NavigationBar {
+                    val tabs = listOf(
+                        Triple(Routes.HOME, "الرئيسية", "⌂"),
+                        Triple(Routes.BANK, "الكلمات", "▤"),
+                        Triple(Routes.CONVERSATIONS, "المحادثات", "◉"),
+                        Triple(Routes.STATS, "الإحصائيات", "▥"),
+                        Triple(Routes.SETTINGS, "الإعدادات", "⚙")
+                    )
+                    tabs.forEach { (destination, label, icon) ->
+                        NavigationBarItem(
+                            selected = route == destination,
+                            onClick = { nav.navigate(destination) { launchSingleTop = true } },
+                            icon = { Text(icon) },
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        ) { padding ->
+            NavHost(
+                navController = nav,
+                startDestination = Routes.HOME,
+                modifier = Modifier.padding(padding)
+            ) {
+                composable(Routes.HOME) {
+                    HomeScreen(
+                        onStart = { nav.navigate(Routes.UNITS) },
+                        onLanguage = { nav.navigate(Routes.LANGUAGE) },
+                        onReview = { nav.navigate(Routes.REVIEW) },
+                        onChallenge = { nav.navigate(Routes.CHALLENGE) }
+                    )
+                }
+                composable(Routes.LANGUAGE) {
+                    LanguageScreen(
+                        selected = settings.selectedLanguage,
+                        onSelect = { code ->
+                            scope.launch { container.settingsRepository.setLanguage(code) }
+                            nav.popBackStack()
+                        }
+                    )
+                }
+                composable(Routes.UNITS) {
+                    UnitsScreen(onLesson = { nav.navigate(Routes.lesson(it)) })
+                }
+                composable(
+                    Routes.LESSON,
+                    arguments = listOf(navArgument("lessonId") { type = NavType.StringType })
+                ) { entry ->
+                    val id = entry.arguments?.getString("lessonId").orEmpty()
+                    LessonScreen(
+                        lessonId = id,
+                        onWord = { nav.navigate(Routes.word(it)) },
+                        onFinished = { nav.navigate(Routes.RESULT) { popUpTo(Routes.UNITS) } },
+                        speak = { container.textToSpeechController.speak(it) }
+                    )
+                }
+                composable(Routes.RESULT) {
+                    ResultScreen(onContinue = { nav.navigate(Routes.UNITS) { popUpTo(Routes.HOME) } })
+                }
+                composable(
+                    Routes.WORD,
+                    arguments = listOf(navArgument("wordId") { type = NavType.StringType })
+                ) { entry ->
+                    WordScreen(entry.arguments?.getString("wordId").orEmpty(), onBack = { nav.popBackStack() }, speak = { container.textToSpeechController.speak(it) })
+                }
+                composable(Routes.REVIEW) { ReviewScreen(onWord = { nav.navigate(Routes.word(it)) }) }
+                composable(Routes.BANK) { BankScreen(onWord = { nav.navigate(Routes.word(it)) }) }
+                composable(Routes.CONVERSATIONS) { ConversationsScreen(speak = { container.textToSpeechController.speak(it) }) }
+                composable(Routes.CHALLENGE) { ChallengeScreen(speak = { container.textToSpeechController.speak(it) }) }
+                composable(Routes.STATS) { StatsScreen() }
+                composable(Routes.SETTINGS) {
+                    SettingsScreen(
+                        darkTheme = settings.darkTheme,
+                        speechRate = settings.speechRate,
+                        dailyGoal = settings.dailyGoal,
+                        onDarkTheme = { scope.launch { container.settingsRepository.setDarkTheme(it) } },
+                        onSpeechRate = {
+                            scope.launch { container.settingsRepository.setSpeechRate(it) }
+                        },
+                        onDailyGoal = { scope.launch { container.settingsRepository.setDailyGoal(it) } }
+                    )
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            SummaryCard("0", "أيام متتالية", Modifier.weight(1f))
-            SummaryCard("0 XP", "نقاط الخبرة", Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(16.dp))
-        Text(
-            "خطة اليوم",
-            style = MaterialTheme.typography.titleLarge,
-            modifier = Modifier.fillMaxWidth(),
-            textAlign = TextAlign.End
-        )
-        Spacer(Modifier.height(8.dp))
-        HomeAction("📚", "تابع الدرس", "ابدأ من الحروف الروسية")
-        HomeAction("🔁", "مراجعة الكلمات", "راجع الكلمات المستحقة")
-        HomeAction("🎯", "التحدي اليومي", "خمسة أسئلة ومكافأة مضاعفة")
-        HomeAction("🗂️", "بنك الكلمات", "استكشف ما تعلمته")
     }
 }
 
 @Composable
-private fun SummaryCard(value: String, label: String, modifier: Modifier = Modifier) {
-    Card(modifier = modifier) {
-        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.End) {
-            Text(value, style = MaterialTheme.typography.headlineSmall)
-            Text(label, style = MaterialTheme.typography.bodyMedium)
-        }
+private fun Page(title: String, content: @Composable Column.() -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Top
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End)
+        Spacer(Modifier.height(16.dp))
+        content(this)
     }
 }
 
 @Composable
-private fun HomeAction(icon: String, title: String, subtitle: String) {
-    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.End,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f)) {
+private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit) {
+    Page("LinguaForge") {
+        Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
+        Spacer(Modifier.height(12.dp))
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.End) {
+                Text("مسارك الحالي", style = MaterialTheme.typography.titleMedium)
+                Text("🇷🇺 الروسية • المستوى A0", style = MaterialTheme.typography.headlineSmall)
+                Text("48 كلمة وعبارة، و12 بطاقة للحروف والأصوات.")
+                Button(onClick = onStart) { Text("ابدأ التعلّم") }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        ActionCard("📖", "الوحدات والدروس", "ابدأ من التحيات والتعارف", onStart)
+        ActionCard("🔁", "مراجعة الكلمات", "الكلمات التي تحتاج إلى تثبيت", onReview)
+        ActionCard("🎯", "التحدي اليومي", "خمسة أسئلة من محتوى الروسية", onChallenge)
+        ActionCard("🌐", "اختيار اللغة", "الروسية أولاً، ثم الكورية والإيطالية", onLanguage)
+    }
+}
+
+@Composable
+private fun ActionCard(icon: String, title: String, subtitle: String, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 5.dp).clickable(onClick = onClick)) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(icon)
+            Column(Modifier.weight(1f).padding(start = 12.dp), horizontalAlignment = Alignment.End) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text(subtitle, style = MaterialTheme.typography.bodySmall)
             }
-            Text(icon, modifier = Modifier.padding(start = 12.dp))
         }
+    }
+}
+
+@Composable
+private fun LanguageScreen(selected: String, onSelect: (String) -> Unit) {
+    Page("اختيار اللغة") {
+        LanguageChoice("🇷🇺 الروسية", "المسار الأول — متاح الآن", selected == "ru") { onSelect("ru") }
+        LanguageChoice("🇰🇷 الكورية", "تُفتح بعد اكتمال المسار الروسي", false) { }
+        LanguageChoice("🇮🇹 الإيطالية", "تُفتح بعد اكتمال المسار الروسي", false) { }
+    }
+}
+
+@Composable
+private fun LanguageChoice(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(enabled = selected || title.contains("الروسية"), onClick = onClick)) {
+        Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.End) {
+            Text(title, style = MaterialTheme.typography.titleLarge)
+            Text(subtitle)
+            if (selected) Text("محددة حالياً", color = MaterialTheme.colorScheme.primary)
+        }
+    }
+}
+
+@Composable
+private fun UnitsScreen(onLesson: (String) -> Unit) {
+    Page("الوحدات الروسية") {
+        RussianA0Content.units.forEach { unit ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.End) {
+                    Text("الوحدة ${unit.order}", style = MaterialTheme.typography.labelMedium)
+                    Text(unit.titleArabic, style = MaterialTheme.typography.titleLarge)
+                    Text(unit.descriptionArabic)
+                    RussianA0Content.lessons.filter { it.unitId == unit.id }.forEach { lesson ->
+                        TextButton(onClick = { onLesson(lesson.id) }) {
+                            Text("الدرس ${lesson.order}: ${lesson.titleArabic}  ←")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: () -> Unit, speak: (String) -> Boolean) {
+    val lesson = RussianA0Content.lessons.firstOrNull { it.id == lessonId }
+    if (lesson == null) {
+        Page("الدرس غير موجود") { Text("تعذر العثور على هذا الدرس في المحتوى الحالي.") }
+        return
+    }
+    val items = lesson.wordEntryIds.mapNotNull { id -> RussianA0Content.words.firstOrNull { it.id == id } }
+    var index by rememberSaveable(lessonId) { mutableIntStateOf(0) }
+    var revealed by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var attempts by rememberSaveable(lessonId) { mutableIntStateOf(0) }
+    var endedByMistake by rememberSaveable(lessonId) { mutableStateOf(false) }
+    val word = items.getOrNull(index)
+    if (word == null || endedByMistake) {
+        Page("انتهى الدرس") {
+            Text(if (endedByMistake) "تم نقل الكلمة المتعثرة إلى المراجعة. انتهى الدرس وفق قاعدة المحاولات الثلاث." else "أحسنت! أكملت عناصر هذا الدرس.")
+            Button(onClick = onFinished) { Text("متابعة") }
+        }
+        return
+    }
+    Page(lesson.titleArabic) {
+        Text("السؤال ${index + 1} من ${items.size}")
+        Text("نوع التدريب: ${ExerciseType.entries[index % ExerciseType.entries.size].name}")
+        Spacer(Modifier.height(8.dp))
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.End) {
+                ForeignText(word.original, MaterialTheme.typography.headlineMedium)
+                Text("النطق: ${word.arabicPronunciation}")
+                Button(onClick = { speak(word.original) }) { Text("🔊 استمع") }
+                if (revealed) {
+                    Text(word.primaryMeaning, style = MaterialTheme.typography.titleLarge)
+                    Text("IPA: ${word.ipa}")
+                    Text(word.examples.first().original)
+                    Text(word.examples.first().arabicMeaning)
+                    Text("خطأ شائع: ${word.commonArabicSpeakerMistake}")
+                    TextButton(onClick = { onWord(word.id) }) { Text("تفاصيل الكلمة") }
+                } else {
+                    Button(onClick = { revealed = true }) { Text("إظهار المعنى والإجابة") }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Text("قيّم إجابتك بعد المحاولة:")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = {
+                index += 1
+                attempts = 0
+                revealed = false
+            }) { Text("أعرفها ✓") }
+            TextButton(onClick = {
+                attempts += 1
+                if (attempts >= 3) endedByMistake = true else revealed = true
+            }) { Text("أخطأت (${attempts}/3)") }
+        }
+    }
+}
+
+@Composable
+private fun ResultScreen(onContinue: () -> Unit) {
+    Page("أحسنت!") {
+        Text("انتهيت من جلسة التعلّم. ستظهر مراجعات الكلمات عند ربط حفظ تقدم الدرس.")
+        Button(onClick = onContinue) { Text("العودة إلى الوحدات") }
+    }
+}
+
+@Composable
+private fun WordScreen(wordId: String, onBack: () -> Unit, speak: (String) -> Boolean) {
+    val word = RussianA0Content.words.firstOrNull { it.id == wordId }
+    Page(word?.primaryMeaning ?: "الكلمة غير موجودة") {
+        if (word == null) {
+            Text("لم يتم العثور على الكلمة.")
+        } else {
+            ForeignText(word.original, MaterialTheme.typography.headlineLarge)
+            Text("IPA: ${word.ipa}")
+            Text("النطق بالعربية: ${word.arabicPronunciation}")
+            Text("المعنى: ${word.primaryMeaning}")
+            word.additionalMeanings.forEach { Text("• $it") }
+            Button(onClick = { speak(word.original) }) { Text("🔊 استمع للنطق") }
+            Text("ملاحظة ثقافية: ${word.culturalNote}")
+            Text("خطأ شائع: ${word.commonArabicSpeakerMistake}")
+            word.examples.forEachIndexed { index, example ->
+                Spacer(Modifier.height(8.dp))
+                Text("مثال ${index + 1}")
+                ForeignText(example.original, MaterialTheme.typography.titleMedium)
+                Text(example.arabicMeaning)
+                Text("النطق: ${example.arabicPronunciation}")
+            }
+            if (word.needsReview) Text("⚠️ هذه المادة تحتاج مراجعة لغوية.", color = MaterialTheme.colorScheme.error)
+        }
+        TextButton(onClick = onBack) { Text("رجوع") }
+    }
+}
+
+@Composable
+private fun ReviewScreen(onWord: (String) -> Unit) {
+    Page("مراجعة الكلمات") {
+        val items = RussianA0Content.words.filter { it.needsReview }
+        Text("المحتوى الذي يحتاج مراجعة لغوية: ${items.size} عنصر")
+        items.forEach { word ->
+            TextButton(onClick = { onWord(word.id) }) {
+                Text("${word.original} — ${word.primaryMeaning}")
+            }
+        }
+        Text("جدولة المراجعة SM-2 جاهزة في طبقة المنطق؛ ربطها بتقدم المستخدم قيد التنفيذ.")
+    }
+}
+
+@Composable
+private fun BankScreen(onWord: (String) -> Unit) {
+    var query by rememberSaveable { mutableStateOf("") }
+    Page("بنك الكلمات") {
+        BasicTextField(
+            value = query,
+            onValueChange = { query = it },
+            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            decorationBox = { inner ->
+                if (query.isEmpty()) Text("ابحث بالعربية أو الروسية…", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                inner()
+            }
+        )
+        RussianA0Content.words.filter {
+            it.original.contains(query, true) || it.primaryMeaning.contains(query, true)
+        }.forEach { word ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 4.dp).clickable { onWord(word.id) }) {
+                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(word.primaryMeaning)
+                    ForeignText(word.original, MaterialTheme.typography.titleMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConversationsScreen(speak: (String) -> Boolean) {
+    Page("المحادثات العملية") {
+        RussianA0Content.conversations.forEach { scenario ->
+            Text(scenario.titleArabic, style = MaterialTheme.typography.titleLarge)
+            scenario.steps.forEachIndexed { index, step ->
+                Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                    Column(Modifier.padding(12.dp), horizontalAlignment = Alignment.End) {
+                        Text("الخطوة ${index + 1}")
+                        ForeignText(step.systemPhrase, MaterialTheme.typography.titleMedium)
+                        Text(step.arabicTranslation)
+                        Button(onClick = { speak(step.systemPhrase) }) { Text("🔊 استمع") }
+                        step.replies.forEach { reply ->
+                            TextButton(onClick = { speak(reply.original) }) {
+                                Text("${reply.original} — ${reply.arabicTranslation}")
+                            }
+                            Text(reply.coachCommentArabic, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChallengeScreen(speak: (String) -> Boolean) {
+    val daily = remember { RussianA0Content.words.shuffled(java.util.Random(LocalDate.now().toEpochDay())).take(5) }
+    var current by rememberSaveable { mutableIntStateOf(0) }
+    var score by rememberSaveable { mutableIntStateOf(0) }
+    Page("التحدي اليومي") {
+        if (current >= daily.size) {
+            Text("نتيجتك: $score من 5")
+            Text("اكتمل تحدي اليوم. المكافأة المضاعفة ستُربط بنظام XP عند اكتمال تخزين التقدم.")
+        } else {
+            val item = daily[current]
+            Text("السؤال ${current + 1} من 5")
+            ForeignText(item.original, MaterialTheme.typography.headlineMedium)
+            item.examples.firstOrNull()?.let { Text(it.arabicPronunciation) }
+            val options = remember(item.id) {
+                (listOf(item) + RussianA0Content.words.filter { it.id != item.id }.shuffled().take(3)).shuffled()
+            }
+            options.forEach { option ->
+                Button(onClick = {
+                    if (option.id == item.id) score += 1
+                    current += 1
+                }, modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Text(option.primaryMeaning)
+                }
+            }
+            Button(onClick = { speak(item.original) }) { Text("🔊 استمع") }
+        }
+    }
+}
+
+@Composable
+private fun StatsScreen() {
+    Page("الإحصائيات") {
+        Text("إحصائيات التعلم ستُعرض بعد ربط سجلات الجلسات وXP بقاعدة البيانات.")
+        Text("محتوى الروسية: ${RussianA0Content.words.size} كلمة وعبارة.")
+        Text("الوحدات: ${RussianA0Content.units.size} • الدروس: ${RussianA0Content.lessons.size}")
+    }
+}
+
+@Composable
+private fun SettingsScreen(
+    darkTheme: Boolean,
+    speechRate: Float,
+    dailyGoal: Int,
+    onDarkTheme: (Boolean) -> Unit,
+    onSpeechRate: (Float) -> Unit,
+    onDailyGoal: (Int) -> Unit
+) {
+    Page("الإعدادات") {
+        Text("المظهر")
+        Button(onClick = { onDarkTheme(!darkTheme) }) { Text(if (darkTheme) "التبديل إلى الفاتح" else "التبديل إلى الداكن") }
+        Text("سرعة النطق")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(0.7f, 1.0f, 1.3f).forEach { rate ->
+                Button(onClick = { onSpeechRate(rate) }) { Text("${rate}x") }
+            }
+        }
+        Text("الهدف اليومي: $dailyGoal")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(5, 10, 15, 20).forEach { goal ->
+                TextButton(onClick = { onDailyGoal(goal) }) { Text("$goal") }
+            }
+        }
+        Text("التذكير اليومي وإعادة تعيين التقدم سيُضافان بعد توصيل WorkManager وسجل التقدم.")
+    }
+}
+
+@Composable
+private fun ForeignText(value: String, style: androidx.compose.ui.text.TextStyle) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Text(value, style = style, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
     }
 }
