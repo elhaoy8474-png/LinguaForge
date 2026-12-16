@@ -301,100 +301,222 @@ private fun UnitsScreen(onLesson: (String) -> Unit) {
 }
 
 @Composable
-private fun LessonScreen(lessonId: String, onWord: (String) -> Unit, onFinished: (Int, Boolean) -> Unit, recordAnswer: (String, Int) -> Unit, recognize: ((SpeechInputResult) -> Unit) -> Boolean, ttsReady: Boolean, speak: (String) -> Boolean) {
+private fun LessonScreen(
+    lessonId: String,
+    onWord: (String) -> Unit,
+    onFinished: (Int, Boolean) -> Unit,
+    recordAnswer: (String, Int) -> Unit,
+    recognize: ((SpeechInputResult) -> Unit) -> Boolean,
+    ttsReady: Boolean,
+    speak: (String) -> Boolean
+) {
     val lesson = RussianA0Content.lessons.firstOrNull { it.id == lessonId }
     if (lesson == null) {
         Page("الدرس غير موجود") { Text("تعذر العثور على هذا الدرس في المحتوى الحالي.") }
         return
     }
+
     val items = lesson.wordEntryIds.mapNotNull { id -> RussianA0Content.words.firstOrNull { it.id == id } }
     var index by rememberSaveable(lessonId) { mutableIntStateOf(0) }
-    var revealed by rememberSaveable(lessonId) { mutableStateOf(false) }
     var attempts by rememberSaveable(lessonId) { mutableIntStateOf(0) }
-    var endedByMistake by rememberSaveable(lessonId) { mutableStateOf(false) }
     var correctCount by rememberSaveable(lessonId) { mutableIntStateOf(0) }
+    var endedByMistake by rememberSaveable(lessonId) { mutableStateOf(false) }
+    var selectedAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
+    var writingAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
+    var orderedTokens by rememberSaveable(lessonId) { mutableStateOf(emptyList<String>()) }
     var recognizedText by rememberSaveable(lessonId) { mutableStateOf("") }
     var pronunciationScore by rememberSaveable(lessonId) { mutableIntStateOf(-1) }
-    var speechMessage by rememberSaveable(lessonId) { mutableStateOf("") }
-    val context = LocalContext.current
+    var feedback by rememberSaveable(lessonId) { mutableStateOf("") }
+
     val word = items.getOrNull(index)
     if (word == null || endedByMistake) {
         Page("انتهى الدرس") {
-            Text(if (endedByMistake) "تم نقل الكلمة المتعثرة إلى المراجعة. انتهى الدرس وفق قاعدة المحاولات الثلاث." else "أحسنت! أكملت عناصر هذا الدرس.")
-            Button(onClick = { onFinished((correctCount * 100 / items.size).coerceIn(0, 100), !endedByMistake) }) { Text("متابعة") }
+            Text(
+                if (endedByMistake) {
+                    "وصلت إلى ثلاث محاولات خاطئة. نُقلت الكلمة إلى المراجعة وانتهى الدرس."
+                } else {
+                    "أحسنت! أكملت عناصر هذا الدرس."
+                }
+            )
+            Button(
+                onClick = {
+                    val score = if (items.isEmpty()) 0 else (correctCount * 100 / items.size).coerceIn(0, 100)
+                    onFinished(score, !endedByMistake)
+                }
+            ) { Text("متابعة") }
         }
         return
     }
-    val microphonePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+
+    val context = LocalContext.current
+    val exerciseType = ExerciseType.entries[index % ExerciseType.entries.size]
+    val choices = remember(word.id) {
+        (listOf(word) + RussianA0Content.words.filter { it.id != word.id }.shuffled().take(3)).shuffled()
+    }
+    val sentenceTokens = remember(word.id) { word.examples.first().original.trim().split(Regex("\\s+")) }
+    val scrambledTokens = remember(word.id) { sentenceTokens.reversed() }
+    val microphonePermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
         if (granted) {
             recognize { result ->
                 when (result) {
                     is SpeechInputResult.Recognized -> {
                         recognizedText = result.text
                         pronunciationScore = PronunciationScorer.score(word.original, result.text)
-                        speechMessage = ""
+                        feedback = "تم تحليل النطق."
                     }
-                    SpeechInputResult.PermissionRequired -> speechMessage = "يلزم إذن الميكروفون لتسجيل النطق."
-                    SpeechInputResult.RecognitionUnavailable -> speechMessage = "التعرف على الكلام غير متاح على هذا الجهاز؛ يمكنك تخطي السؤال."
-                    is SpeechInputResult.Failed -> speechMessage = "لم يتم التعرف على الكلام. حاول مرة أخرى أو تخطَّ السؤال."
+                    SpeechInputResult.PermissionRequired -> feedback = "يلزم إذن الميكروفون."
+                    SpeechInputResult.RecognitionUnavailable -> feedback = "التعرف على الكلام غير متاح؛ يمكنك تخطي السؤال."
+                    is SpeechInputResult.Failed -> feedback = "لم يتم التعرف على الكلام. حاول مرة أخرى."
                 }
             }
-        } else speechMessage = "لم يتم منح إذن الميكروفون. يمكنك تخطي سؤال النطق."
+        } else {
+            feedback = "لم يتم منح إذن الميكروفون؛ يمكنك تخطي سؤال النطق."
+        }
     }
+
+    fun advance(correct: Boolean) {
+        if (correct) {
+            recordAnswer(word.id, if (attempts == 0) 5 else 3)
+            correctCount += 1
+            index += 1
+            attempts = 0
+            selectedAnswer = ""
+            writingAnswer = ""
+            orderedTokens = emptyList()
+            recognizedText = ""
+            pronunciationScore = -1
+            feedback = ""
+        } else {
+            attempts += 1
+            if (attempts >= 3) {
+                recordAnswer(word.id, 1)
+                endedByMistake = true
+                feedback = "تم استنفاد المحاولات الثلاث."
+            } else {
+                feedback = "ليست صحيحة بعد. حاول مرة أخرى؛ المتبقي: ${3 - attempts}."
+            }
+        }
+    }
+
+    val canCheck = when (exerciseType) {
+        ExerciseType.LISTENING, ExerciseType.MULTIPLE_CHOICE, ExerciseType.MATCHING -> selectedAnswer.isNotBlank()
+        ExerciseType.WORD_ORDER -> orderedTokens.size == sentenceTokens.size
+        ExerciseType.WRITING -> writingAnswer.isNotBlank()
+        ExerciseType.PRONUNCIATION -> pronunciationScore >= 0
+    }
+
     Page(lesson.titleArabic) {
         Text("السؤال ${index + 1} من ${items.size}")
-        Text("نوع التدريب: ${ExerciseType.entries[index % ExerciseType.entries.size].name}")
+        Text("المحاولة ${attempts + 1} من 3")
         Spacer(Modifier.height(8.dp))
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.End) {
+                Text(
+                    when (exerciseType) {
+                        ExerciseType.LISTENING -> "استمع واختر المعنى الصحيح"
+                        ExerciseType.MULTIPLE_CHOICE -> "اختر الترجمة الصحيحة"
+                        ExerciseType.WORD_ORDER -> "رتّب كلمات الجملة"
+                        ExerciseType.MATCHING -> "طابق الكلمة مع معناها"
+                        ExerciseType.WRITING -> "اكتب الكلمة الروسية"
+                        ExerciseType.PRONUNCIATION -> "انطق الكلمة بوضوح"
+                    },
+                    style = MaterialTheme.typography.titleMedium
+                )
+                Spacer(Modifier.height(8.dp))
                 ForeignText(word.original, MaterialTheme.typography.headlineMedium)
-                Text("النطق: ${word.arabicPronunciation}")
-                Button(onClick = { speak(word.original) }, enabled = ttsReady) { Text("🔊 استمع") }
-                if (ExerciseType.entries[index % ExerciseType.entries.size] == ExerciseType.PRONUNCIATION) {
-                    Button(onClick = {
-                        if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            recognize { result ->
-                                when (result) {
-                                    is SpeechInputResult.Recognized -> { recognizedText = result.text; pronunciationScore = PronunciationScorer.score(word.original, result.text); speechMessage = "" }
-                                    SpeechInputResult.PermissionRequired -> speechMessage = "يلزم إذن الميكروفون."
-                                    SpeechInputResult.RecognitionUnavailable -> speechMessage = "التعرف على الكلام غير متاح؛ يمكنك التخطي."
-                                    is SpeechInputResult.Failed -> speechMessage = "تعذر التعرف على الكلام."
-                                }
+                Text("النطق التقريبي: ${word.arabicPronunciation}")
+                if (exerciseType == ExerciseType.LISTENING) {
+                    Button(onClick = { speak(word.original) }, enabled = ttsReady) {
+                        Text("🔊 استمع إلى الكلمة")
+                    }
+                } else if (exerciseType != ExerciseType.PRONUNCIATION) {
+                    Button(onClick = { speak(word.original) }, enabled = ttsReady) {
+                        Text("🔊 تشغيل النطق")
+                    }
+                }
+
+                when (exerciseType) {
+                    ExerciseType.LISTENING, ExerciseType.MULTIPLE_CHOICE, ExerciseType.MATCHING -> {
+                        choices.forEach { option ->
+                            val label = if (exerciseType == ExerciseType.MATCHING) {
+                                "${option.original}  —  ${option.primaryMeaning}"
+                            } else option.primaryMeaning
+                            TextButton(onClick = { selectedAnswer = option.id }) {
+                                Text(if (selectedAnswer == option.id) "● $label" else label)
                             }
-                        } else microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                    }) { Text("🎙 تحدث الآن") }
-                    if (recognizedText.isNotBlank()) Text("ما سمعه الجهاز: $recognizedText • التشابه: $pronunciationScore%")
-                    if (speechMessage.isNotBlank()) Text(speechMessage, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    ExerciseType.WORD_ORDER -> {
+                        Text("الجملة المستهدفة تتكون من ${sentenceTokens.size} كلمات.")
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            scrambledTokens.forEach { token ->
+                                TextButton(
+                                    enabled = token !in orderedTokens || sentenceTokens.count { it == token } > orderedTokens.count { it == token },
+                                    onClick = { orderedTokens = orderedTokens + token }
+                                ) { Text(token) }
+                            }
+                        }
+                        Text("ترتيبك: ${orderedTokens.joinToString(" ")}")
+                        TextButton(onClick = { orderedTokens = emptyList() }) { Text("مسح الترتيب") }
+                    }
+                    ExerciseType.WRITING -> {
+                        BasicTextField(
+                            value = writingAnswer,
+                            onValueChange = { writingAnswer = it },
+                            modifier = Modifier.fillMaxWidth().padding(12.dp),
+                            singleLine = true,
+                            decorationBox = { inner ->
+                                if (writingAnswer.isEmpty()) Text("اكتب هنا باللغة الروسية…")
+                                inner()
+                            }
+                        )
+                    }
+                    ExerciseType.PRONUNCIATION -> {
+                        Button(onClick = {
+                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                recognize { result ->
+                                    when (result) {
+                                        is SpeechInputResult.Recognized -> {
+                                            recognizedText = result.text
+                                            pronunciationScore = PronunciationScorer.score(word.original, result.text)
+                                            feedback = "اكتمل تقييم النطق."
+                                        }
+                                        SpeechInputResult.PermissionRequired -> feedback = "يلزم إذن الميكروفون."
+                                        SpeechInputResult.RecognitionUnavailable -> feedback = "التعرف على الكلام غير متاح؛ تخطَّ السؤال."
+                                        is SpeechInputResult.Failed -> feedback = "لم يتم التعرف على الكلام؛ حاول مرة أخرى."
+                                    }
+                                }
+                            } else {
+                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            }
+                        }) { Text("🎙 ابدأ التسجيل") }
+                        if (recognizedText.isNotBlank()) {
+                            ForeignText(recognizedText, MaterialTheme.typography.titleMedium)
+                            Text("درجة التشابه: $pronunciationScore%")
+                        }
+                    }
                 }
-                if (revealed) {
-                    Text(word.primaryMeaning, style = MaterialTheme.typography.titleLarge)
-                    Text("IPA: ${word.ipa}")
-                    Text(word.examples.first().original)
-                    Text(word.examples.first().arabicMeaning)
-                    Text("خطأ شائع: ${word.commonArabicSpeakerMistake}")
-                    TextButton(onClick = { onWord(word.id) }) { Text("تفاصيل الكلمة") }
-                } else {
-                    Button(onClick = { revealed = true }) { Text("إظهار المعنى والإجابة") }
+
+                if (feedback.isNotBlank()) {
+                    Text(feedback, color = MaterialTheme.colorScheme.secondary)
                 }
+                Button(
+                    onClick = {
+                        val correct = when (exerciseType) {
+                            ExerciseType.LISTENING, ExerciseType.MULTIPLE_CHOICE, ExerciseType.MATCHING ->
+                                choices.firstOrNull { it.id == selectedAnswer }?.id == word.id
+                            ExerciseType.WORD_ORDER -> orderedTokens == sentenceTokens
+                            ExerciseType.WRITING -> writingAnswer.trim().equals(word.original, ignoreCase = true)
+                            ExerciseType.PRONUNCIATION -> pronunciationScore >= 80
+                        }
+                        advance(correct)
+                    },
+                    enabled = canCheck
+                ) { Text("تحقق من الإجابة") }
+                TextButton(onClick = { onWord(word.id) }) { Text("تفاصيل الكلمة") }
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text("قيّم إجابتك بعد المحاولة:")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = {
-                recordAnswer(word.id, if (attempts == 0) 5 else 3)
-                correctCount += 1
-                index += 1
-                attempts = 0
-                revealed = false
-            }) { Text("أعرفها ✓") }
-            TextButton(onClick = {
-                attempts += 1
-                if (attempts >= 3) {
-                    recordAnswer(word.id, 1)
-                    endedByMistake = true
-                } else revealed = true
-            }) { Text("أخطأت (${attempts}/3)") }
         }
     }
 }
