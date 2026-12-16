@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.linguaforge.core.notifications.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -66,5 +67,6 @@ class UserSettingsRepository(private val context: Context) {
             it[Keys.reminderEnabled] = enabled
             it[Keys.reminderTime] = time
         }
+        ReminderScheduler.update(context, enabled, time)
     }
 }
