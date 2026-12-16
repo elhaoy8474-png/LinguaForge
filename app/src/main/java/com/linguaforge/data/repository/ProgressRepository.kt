@@ -13,6 +13,11 @@ import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
 class ProgressRepository(private val dao: LinguaForgeDao) {
+    suspend fun resetLanguageProgress(languageCode: String) {
+        require(languageCode in setOf("ru", "ko", "it"))
+        dao.resetLanguageProgress(languageCode)
+    }
+
     fun observeLanguageStats(languageCode: String): Flow<LanguageStatsEntity?> =
         dao.observeLanguageStats(languageCode)
 
