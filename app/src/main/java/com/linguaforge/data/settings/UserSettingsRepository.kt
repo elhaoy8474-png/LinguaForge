@@ -1,0 +1,70 @@
+package com.linguaforge.data.settings
+
+import android.content.Context
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.settingsDataStore by preferencesDataStore(name = "linguaforge_settings")
+
+data class UserSettings(
+    val selectedLanguage: String = "ru",
+    val darkTheme: Boolean = false,
+    val speechRate: Float = 1.0f,
+    val dailyGoal: Int = 10,
+    val reminderEnabled: Boolean = false,
+    val reminderTime: String = "20:00"
+)
+
+class UserSettingsRepository(private val context: Context) {
+    private object Keys {
+        val language = stringPreferencesKey("selected_language")
+        val darkTheme = booleanPreferencesKey("dark_theme")
+        val speechRate = intPreferencesKey("speech_rate_percent")
+        val dailyGoal = intPreferencesKey("daily_goal")
+        val reminderEnabled = booleanPreferencesKey("reminder_enabled")
+        val reminderTime = stringPreferencesKey("reminder_time")
+    }
+
+    val settings: Flow<UserSettings> = context.settingsDataStore.data.map { preferences ->
+        UserSettings(
+            selectedLanguage = preferences[Keys.language] ?: "ru",
+            darkTheme = preferences[Keys.darkTheme] ?: false,
+            speechRate = (preferences[Keys.speechRate] ?: 100) / 100f,
+            dailyGoal = (preferences[Keys.dailyGoal] ?: 10).coerceIn(5, 60),
+            reminderEnabled = preferences[Keys.reminderEnabled] ?: false,
+            reminderTime = preferences[Keys.reminderTime] ?: "20:00"
+        )
+    }
+
+    suspend fun setLanguage(code: String) {
+        require(code in setOf("ru", "ko", "it"))
+        context.settingsDataStore.edit { it[Keys.language] = code }
+    }
+
+    suspend fun setDarkTheme(enabled: Boolean) {
+        context.settingsDataStore.edit { it[Keys.darkTheme] = enabled }
+    }
+
+    suspend fun setSpeechRate(rate: Float) {
+        require(rate in setOf(0.7f, 1.0f, 1.3f))
+        context.settingsDataStore.edit { it[Keys.speechRate] = (rate * 100).toInt() }
+    }
+
+    suspend fun setDailyGoal(goal: Int) {
+        require(goal in 5..60)
+        context.settingsDataStore.edit { it[Keys.dailyGoal] = goal }
+    }
+
+    suspend fun setReminder(enabled: Boolean, time: String) {
+        require(time.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$")))
+        context.settingsDataStore.edit {
+            it[Keys.reminderEnabled] = enabled
+            it[Keys.reminderTime] = time
+        }
+    }
+}
