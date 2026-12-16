@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -240,6 +241,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         darkTheme = settings.darkTheme,
                         speechRate = settings.speechRate,
                         dailyGoal = settings.dailyGoal,
+                        reminderEnabled = settings.reminderEnabled,
+                        reminderTime = settings.reminderTime,
+                        onReminder = { enabled, time -> scope.launch { container.settingsRepository.setReminder(enabled, time) } },
                         onDarkTheme = { scope.launch { container.settingsRepository.setDarkTheme(it) } },
                         onSpeechRate = {
                             scope.launch { container.settingsRepository.setSpeechRate(it) }
@@ -798,10 +802,20 @@ private fun SettingsScreen(
     darkTheme: Boolean,
     speechRate: Float,
     dailyGoal: Int,
+    reminderEnabled: Boolean,
+    reminderTime: String,
+    onReminder: (Boolean, String) -> Unit,
     onDarkTheme: (Boolean) -> Unit,
     onSpeechRate: (Float) -> Unit,
     onDailyGoal: (Int) -> Unit
 ) {
+    var reminderTimeInput by rememberSaveable { mutableStateOf(reminderTime) }
+    var notificationMessage by rememberSaveable { mutableStateOf("") }
+    val context = LocalContext.current
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) onReminder(true, reminderTimeInput)
+        else notificationMessage = "لم يتم منح إذن الإشعارات؛ لن يظهر التذكير حتى تسمح به من إعدادات الجهاز."
+    }
     Page("الإعدادات") {
         Text("المظهر")
         Button(onClick = { onDarkTheme(!darkTheme) }) { Text(if (darkTheme) "التبديل إلى الفاتح" else "التبديل إلى الداكن") }
@@ -817,7 +831,26 @@ private fun SettingsScreen(
                 TextButton(onClick = { onDailyGoal(goal) }) { Text("$goal") }
             }
         }
-        Text("التذكير اليومي وإعادة تعيين التقدم سيُضافان بعد توصيل WorkManager وسجل التقدم.")
+        Text("التذكير اليومي")
+        OutlinedTextField(
+            value = reminderTimeInput,
+            onValueChange = { reminderTimeInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("الوقت (24 ساعة، مثل 20:00)") },
+            singleLine = true
+        )
+        Button(onClick = {
+            val enable = !reminderEnabled
+            if (enable && Build.VERSION.SDK_INT >= 33 &&
+                context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            } else {
+                onReminder(enable, reminderTimeInput)
+            }
+        }) { Text(if (reminderEnabled) "إيقاف التذكير" else "تفعيل التذكير") }
+        if (notificationMessage.isNotBlank()) Text(notificationMessage, color = MaterialTheme.colorScheme.error)
+        Text("يمكن تغيير وقت التذكير ثم تفعيله مجدداً لحفظ الموعد الجديد.")
     }
 }
 
