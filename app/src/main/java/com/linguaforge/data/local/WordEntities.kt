@@ -50,6 +50,8 @@ data class LessonProgressEntity(
 data class LanguageStatsEntity(
     @PrimaryKey val languageCode: String,
     val xp: Int = 0,
+    val dailyXp: Int = 0,
+    val dailyActivityCount: Int = 0,
     val streakCount: Int = 0,
     val lastActivityEpochDay: Long? = null,
     val dailyGoal: Int = 10
