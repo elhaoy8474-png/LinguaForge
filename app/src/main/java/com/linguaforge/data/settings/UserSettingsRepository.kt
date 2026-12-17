@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.linguaforge.core.content.LanguageCatalog
 import com.linguaforge.core.notifications.ReminderScheduler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -13,7 +14,7 @@ import kotlinx.coroutines.flow.map
 private val Context.settingsDataStore by preferencesDataStore(name = "linguaforge_settings")
 
 data class UserSettings(
-    val selectedLanguage: String = "ru",
+    val selectedLanguage: String = LanguageCatalog.default.languageCode,
     val darkTheme: Boolean = false,
     val speechRate: Float = 1.0f,
     val dailyGoal: Int = 10,
@@ -33,7 +34,9 @@ class UserSettingsRepository(private val context: Context) {
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { preferences ->
         UserSettings(
-            selectedLanguage = preferences[Keys.language] ?: "ru",
+            selectedLanguage = preferences[Keys.language]
+                ?.takeIf { LanguageCatalog.isSupported(it) }
+                ?: LanguageCatalog.default.languageCode,
             darkTheme = preferences[Keys.darkTheme] ?: false,
             speechRate = (preferences[Keys.speechRate] ?: 100) / 100f,
             dailyGoal = (preferences[Keys.dailyGoal] ?: 10).coerceIn(5, 60),
@@ -43,7 +46,7 @@ class UserSettingsRepository(private val context: Context) {
     }
 
     suspend fun setLanguage(code: String) {
-        require(code in setOf("ru", "ko", "it"))
+        require(LanguageCatalog.isSupported(code)) { "Unsupported language: $code" }
         context.settingsDataStore.edit { it[Keys.language] = code }
     }
 

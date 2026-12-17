@@ -9,53 +9,39 @@ import com.linguaforge.data.local.LanguageStatsEntity
 import com.linguaforge.data.local.WordProgressEntity
 import com.linguaforge.data.repository.ProgressRepository
 import java.time.LocalDate
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 
+/**
+ * Everything here is asked for one language at a time, so the same view model
+ * serves whichever track the learner has selected.
+ */
 class LearningViewModel(
     private val repository: ProgressRepository
 ) : ViewModel() {
-    val russianStats: StateFlow<LanguageStatsEntity?> =
-        repository.observeLanguageStats("ru").stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            null
-        )
+    fun languageStats(languageCode: String): Flow<LanguageStatsEntity?> =
+        repository.observeLanguageStats(languageCode)
 
-    val weeklyActivity: StateFlow<List<DailyActivityEntity>> =
-        repository.observeDailyActivity("ru", LocalDate.now().minusDays(6)).stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            emptyList()
-        )
+    fun weeklyActivity(languageCode: String): Flow<List<DailyActivityEntity>> =
+        repository.observeDailyActivity(languageCode, LocalDate.now().minusDays(6))
 
-    val monthlyActivity: StateFlow<List<DailyActivityEntity>> =
-        repository.observeDailyActivity("ru", LocalDate.now().minusDays(29)).stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            emptyList()
-        )
+    fun monthlyActivity(languageCode: String): Flow<List<DailyActivityEntity>> =
+        repository.observeDailyActivity(languageCode, LocalDate.now().minusDays(29))
 
-    val dueRussianWords: StateFlow<List<WordProgressEntity>> =
-        repository.observeDueWords(LocalDate.now()).stateIn(
-            viewModelScope,
-            SharingStarted.WhileSubscribed(5_000),
-            emptyList()
-        )
+    fun dueWords(languageCode: String): Flow<List<WordProgressEntity>> =
+        repository.observeDueWords(languageCode, LocalDate.now())
 
     fun displayedStreak(stats: LanguageStatsEntity): Int = repository.displayedStreak(stats)
 
-    fun recordAnswer(wordId: String, quality: Int) {
-        viewModelScope.launch { repository.recordWordAnswer(wordId, quality) }
+    fun recordAnswer(wordId: String, languageCode: String, quality: Int) {
+        viewModelScope.launch { repository.recordWordAnswer(wordId, quality, languageCode) }
     }
 
-    fun completeLesson(lessonId: String, score: Int) {
+    fun completeLesson(lessonId: String, languageCode: String, score: Int) {
         viewModelScope.launch {
             repository.completeLesson(
                 lessonId = lessonId,
-                languageCode = "ru",
+                languageCode = languageCode,
                 score = score,
                 xpEarned = 20
             )
@@ -65,9 +51,9 @@ class LearningViewModel(
     suspend fun getTodayChallenge(): DailyChallengeEntity? =
         repository.getDailyChallenge()
 
-    fun completeDailyChallenge(score: Int, onSaved: (Boolean) -> Unit) {
+    fun completeDailyChallenge(score: Int, languageCode: String, onSaved: (Boolean) -> Unit) {
         viewModelScope.launch {
-            onSaved(repository.completeDailyChallenge(score))
+            onSaved(repository.completeDailyChallenge(score, languageCode))
         }
     }
 

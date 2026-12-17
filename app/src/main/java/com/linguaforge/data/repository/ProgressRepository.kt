@@ -1,5 +1,6 @@
 package com.linguaforge.data.repository
 
+import com.linguaforge.core.content.LanguageCatalog
 import com.linguaforge.core.learning.ReviewState
 import com.linguaforge.core.learning.Sm2Scheduler
 import com.linguaforge.core.learning.StreakCalculator
@@ -15,15 +16,15 @@ import kotlinx.coroutines.flow.Flow
 
 class ProgressRepository(private val dao: LinguaForgeDao) {
     suspend fun resetLanguageProgress(languageCode: String) {
-        require(languageCode in setOf("ru", "ko", "it"))
+        require(LanguageCatalog.isSupported(languageCode)) { "Unsupported language: $languageCode" }
         dao.resetLanguageProgress(languageCode)
     }
 
     fun observeLanguageStats(languageCode: String): Flow<LanguageStatsEntity?> =
         dao.observeLanguageStats(languageCode)
 
-    fun observeDueWords(today: LocalDate): Flow<List<WordProgressEntity>> =
-        dao.observeDueWords(today.toEpochDay())
+    fun observeDueWords(languageCode: String, today: LocalDate): Flow<List<WordProgressEntity>> =
+        dao.observeDueWords(languageCode, today.toEpochDay())
 
     fun observeDailyActivity(languageCode: String, startDate: LocalDate): Flow<List<DailyActivityEntity>> =
         dao.observeDailyActivity(languageCode, startDate.toEpochDay())
@@ -37,6 +38,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
     suspend fun recordWordAnswer(
         wordId: String,
         quality: Int,
+        languageCode: String,
         today: LocalDate = LocalDate.now()
     ): WordProgressEntity {
         val previous = dao.getWordProgress(wordId) ?: WordProgressEntity(wordId = wordId)
@@ -55,7 +57,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
         )
         dao.upsertWordProgress(updated)
         val answerXp = when (quality) { 5 -> 5; 4 -> 4; 3 -> 3; else -> 0 }
-        recordDailyActivity("ru", answerXp, today, activityIncrement = 1)
+        recordDailyActivity(languageCode, answerXp, today, activityIncrement = 1)
         return updated
     }
 
@@ -89,6 +91,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
      */
     suspend fun completeDailyChallenge(
         scoreOutOfFive: Int,
+        languageCode: String,
         today: LocalDate = LocalDate.now()
     ): Boolean {
         require(scoreOutOfFive in 0..5)
@@ -101,7 +104,7 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
             )
         )
         if (insertedRow == -1L) return false
-        recordDailyActivity("ru", scoreOutOfFive * 20, today, activityIncrement = 0)
+        recordDailyActivity(languageCode, scoreOutOfFive * 20, today, activityIncrement = 0)
         return true
     }
 

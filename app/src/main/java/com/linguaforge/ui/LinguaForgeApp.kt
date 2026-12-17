@@ -64,7 +64,8 @@ import com.linguaforge.core.content.ExerciseType
 import com.linguaforge.core.content.ExampleSentence
 import com.linguaforge.core.content.PartOfSpeech
 import com.linguaforge.core.content.WordEntry
-import com.linguaforge.core.content.ru.RussianA0Content
+import com.linguaforge.core.content.LanguageCatalog
+import com.linguaforge.core.content.LanguageContent
 import com.linguaforge.core.learning.LearningViewModel
 import com.linguaforge.core.learning.LessonEngine
 import com.linguaforge.core.learning.LessonSession
@@ -102,27 +103,48 @@ fun LinguaForgeApp(container: AppContainer) {
         initial = com.linguaforge.data.settings.UserSettings()
     )
     val ttsStatus by container.textToSpeechController.status.collectAsState()
-    val languageStats by learningViewModel.russianStats.collectAsState()
-    val dueProgress by learningViewModel.dueRussianWords.collectAsState()
-    val weeklyActivity by learningViewModel.weeklyActivity.collectAsState()
-    val monthlyActivity by learningViewModel.monthlyActivity.collectAsState()
-    val vocabulary by container.contentRepository.observeWords("ru").collectAsState(initial = RussianA0Content.words)
+    val activeLanguage = LanguageCatalog.resolve(settings.selectedLanguage)
+    val statsFlow = remember(activeLanguage.languageCode) {
+        learningViewModel.languageStats(activeLanguage.languageCode)
+    }
+    val languageStats by statsFlow.collectAsState(initial = null)
+    val dueFlow = remember(activeLanguage.languageCode) {
+        learningViewModel.dueWords(activeLanguage.languageCode)
+    }
+    val dueProgress by dueFlow.collectAsState(initial = emptyList())
+    val weeklyFlow = remember(activeLanguage.languageCode) {
+        learningViewModel.weeklyActivity(activeLanguage.languageCode)
+    }
+    val weeklyActivity by weeklyFlow.collectAsState(initial = emptyList())
+    val monthlyFlow = remember(activeLanguage.languageCode) {
+        learningViewModel.monthlyActivity(activeLanguage.languageCode)
+    }
+    val monthlyActivity by monthlyFlow.collectAsState(initial = emptyList())
+    val storedWords by remember(activeLanguage.languageCode) {
+        container.contentRepository.observeWords(activeLanguage.languageCode)
+    }.collectAsState(initial = activeLanguage.words)
+    // Right after a switch the persisted flow can still replay the previous track's
+    // rows for one frame, so keep only the selected language and fall back to the
+    // bundled seed content while the database write lands.
+    val vocabulary = storedWords.filter { it.languageCode == activeLanguage.languageCode }
+        .ifEmpty { activeLanguage.words }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
     val route = backStack?.destination?.route
 
-    LaunchedEffect(Unit) {
-        container.contentRepository.syncRussianA0()
+    LaunchedEffect(activeLanguage.languageCode) {
+        container.contentRepository.syncLanguageContent(activeLanguage.languageCode)
     }
-    LaunchedEffect(settings.selectedLanguage, settings.speechRate) {
-        container.textToSpeechController.setLanguage(settings.selectedLanguage)
+    LaunchedEffect(activeLanguage.languageCode, settings.speechRate) {
+        container.textToSpeechController.setLanguage(activeLanguage.languageCode)
         container.textToSpeechController.setSpeechRate(settings.speechRate)
+        container.speechRecognitionController.setLanguage(activeLanguage.languageCode)
     }
-    LaunchedEffect(ttsStatus) {
+    LaunchedEffect(ttsStatus, activeLanguage.languageCode) {
         if (ttsStatus == TtsStatus.LanguageUnavailable || ttsStatus == TtsStatus.EngineUnavailable) {
             val action = snackbar.showSnackbar(
-                message = "الصوت الروسي غير متاح. ثبّت بيانات محرك النطق من إعدادات الجهاز.",
+                message = "صوت ${activeLanguage.displayNameArabic} غير متاح. ثبّت بيانات محرك النطق من إعدادات الجهاز.",
                 actionLabel = "الإعدادات"
             )
             if (action == androidx.compose.material3.SnackbarResult.ActionPerformed) {
@@ -166,6 +188,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         onLanguage = { nav.navigate(Routes.LANGUAGE) },
                         onReview = { nav.navigate(Routes.REVIEW) },
                         onChallenge = { nav.navigate(Routes.CHALLENGE) },
+                        language = activeLanguage,
                         streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         xp = languageStats?.xp ?: 0,
                         dailyCount = languageStats?.dailyActivityCount ?: 0,
@@ -174,7 +197,7 @@ fun LinguaForgeApp(container: AppContainer) {
                 }
                 composable(Routes.LANGUAGE) {
                     LanguageScreen(
-                        selected = settings.selectedLanguage,
+                        selected = activeLanguage.languageCode,
                         onSelect = { code ->
                             scope.launch { container.settingsRepository.setLanguage(code) }
                             nav.popBackStack()
@@ -183,6 +206,7 @@ fun LinguaForgeApp(container: AppContainer) {
                 }
                 composable(Routes.UNITS) {
                     UnitsScreen(
+                        language = activeLanguage,
                         onLesson = { nav.navigate(Routes.lesson(it)) },
                         speak = { container.textToSpeechController.speak(it) },
                         ttsReady = ttsStatus == TtsStatus.Ready
@@ -195,12 +219,17 @@ fun LinguaForgeApp(container: AppContainer) {
                     val id = entry.arguments?.getString("lessonId").orEmpty()
                     LessonScreen(
                         lessonId = id,
+                        language = activeLanguage,
                         onWord = { nav.navigate(Routes.word(it)) },
                         onFinished = { score, completed ->
-                            if (completed) learningViewModel.completeLesson(id, score)
+                            if (completed) {
+                                learningViewModel.completeLesson(id, activeLanguage.languageCode, score)
+                            }
                             nav.navigate(Routes.RESULT) { popUpTo(Routes.UNITS) }
                         },
-                        recordAnswer = { wordId, quality -> learningViewModel.recordAnswer(wordId, quality) },
+                        recordAnswer = { wordId, quality ->
+                            learningViewModel.recordAnswer(wordId, activeLanguage.languageCode, quality)
+                        },
                         recognize = { callback -> container.speechRecognitionController.start(callback) },
                         ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { container.textToSpeechController.speak(it) }
@@ -218,19 +247,21 @@ fun LinguaForgeApp(container: AppContainer) {
                 composable(Routes.REVIEW) { ReviewScreen(dueWordIds = dueProgress.map { it.wordId }, words = vocabulary, onWord = { nav.navigate(Routes.word(it)) }) }
                 composable(Routes.BANK) {
                     BankScreen(
+                        language = activeLanguage,
                         words = vocabulary,
                         onWord = { nav.navigate(Routes.word(it)) },
                         onAddWord = { word -> scope.launch { container.contentRepository.addCustomWord(word) } }
                     )
                 }
-                composable(Routes.CONVERSATIONS) { ConversationsScreen(ttsReady = ttsStatus == TtsStatus.Ready, speak = { container.textToSpeechController.speak(it) }) }
+                composable(Routes.CONVERSATIONS) { ConversationsScreen(language = activeLanguage, ttsReady = ttsStatus == TtsStatus.Ready, speak = { container.textToSpeechController.speak(it) }) }
                 composable(Routes.CHALLENGE) {
                     ChallengeScreen(
+                        language = activeLanguage,
                         ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { container.textToSpeechController.speak(it) },
                         loadExisting = { learningViewModel.getTodayChallenge() },
                         onComplete = { score ->
-                            learningViewModel.completeDailyChallenge(score) { firstCompletion ->
+                            learningViewModel.completeDailyChallenge(score, activeLanguage.languageCode) { firstCompletion ->
                                 scope.launch {
                                     snackbar.showSnackbar(if (firstCompletion) "تم تسجيل التحدي ومضاعفة نقاطك!" else "أنهيت تحدي اليوم بالفعل؛ لا تُكرر المكافأة.")
                                 }
@@ -258,7 +289,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         reminderEnabled = settings.reminderEnabled,
                         reminderTime = settings.reminderTime,
                         onReminder = { enabled, time -> scope.launch { container.settingsRepository.setReminder(enabled, time) } },
-                        onReset = { learningViewModel.resetLanguageProgress(settings.selectedLanguage) },
+                        onReset = { learningViewModel.resetLanguageProgress(activeLanguage.languageCode) },
                         onOpenTtsSettings = { container.textToSpeechController.openTtsSettings(appContext) },
                         onDarkTheme = { scope.launch { container.settingsRepository.setDarkTheme(it) } },
                         onSpeechRate = {
@@ -287,15 +318,15 @@ private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
+private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
     Page("LinguaForge") {
         Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(18.dp), horizontalAlignment = Alignment.End) {
                 Text("مسارك الحالي", style = MaterialTheme.typography.titleMedium)
-                Text("🇷🇺 الروسية • المستوى A0", style = MaterialTheme.typography.headlineSmall)
-                Text("48 كلمة وعبارة، و12 بطاقة للحروف والأصوات.")
+                Text("${language.flagEmoji} ${language.displayNameArabic} • المستوى ${language.level}", style = MaterialTheme.typography.headlineSmall)
+                Text("${language.words.size} كلمة وعبارة، و${language.alphabet.size} بطاقة للحروف والأصوات.")
                 Text("🔥 $streak يوم متتالٍ  •  ⭐ $xp XP")
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     Column(horizontalAlignment = Alignment.End) {
@@ -314,8 +345,8 @@ private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: ()
         Spacer(Modifier.height(12.dp))
         ActionCard("📖", "الوحدات والدروس", "ابدأ من التحيات والتعارف", onStart)
         ActionCard("🔁", "مراجعة الكلمات", "الكلمات التي تحتاج إلى تثبيت", onReview)
-        ActionCard("🎯", "التحدي اليومي", "خمسة أسئلة من محتوى الروسية", onChallenge)
-        ActionCard("🌐", "اختيار اللغة", "الروسية أولاً، ثم الكورية والإيطالية", onLanguage)
+        ActionCard("🎯", "التحدي اليومي", "خمسة أسئلة من محتوى ${language.displayNameArabic}", onChallenge)
+        ActionCard("🌐", "اختيار اللغة", "الروسية والكورية متاحتان الآن", onLanguage)
     }
 }
 
@@ -335,15 +366,22 @@ private fun ActionCard(icon: String, title: String, subtitle: String, onClick: (
 @Composable
 private fun LanguageScreen(selected: String, onSelect: (String) -> Unit) {
     Page("اختيار اللغة") {
-        LanguageChoice("🇷🇺 الروسية", "المسار الأول — متاح الآن", selected == "ru") { onSelect("ru") }
-        LanguageChoice("🇰🇷 الكورية", "تُفتح بعد اكتمال المسار الروسي", false) { }
-        LanguageChoice("🇮🇹 الإيطالية", "تُفتح بعد اكتمال المسار الروسي", false) { }
+        // The cards come from the catalog, so every track that has content is selectable.
+        LanguageCatalog.all.forEach { language ->
+            LanguageChoice(
+                title = "${language.flagEmoji} ${language.displayNameArabic}",
+                subtitle = "${language.words.size} كلمة وعبارة • المستوى ${language.level}",
+                selected = language.languageCode == selected,
+                enabled = true,
+                onClick = { onSelect(language.languageCode) }
+            )
+        }
     }
 }
 
 @Composable
-private fun LanguageChoice(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(enabled = selected || title.contains("الروسية"), onClick = onClick)) {
+private fun LanguageChoice(title: String, subtitle: String, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().padding(vertical = 6.dp).clickable(enabled = enabled, onClick = onClick)) {
         Column(Modifier.padding(16.dp), horizontalAlignment = Alignment.End) {
             Text(title, style = MaterialTheme.typography.titleLarge)
             Text(subtitle)
@@ -353,15 +391,15 @@ private fun LanguageChoice(title: String, subtitle: String, selected: Boolean, o
 }
 
 @Composable
-private fun UnitsScreen(onLesson: (String) -> Unit, speak: (String) -> Boolean, ttsReady: Boolean) {
-    Page("الوحدات الروسية") {
-        RussianA0Content.units.forEach { unit ->
+private fun UnitsScreen(language: LanguageContent, onLesson: (String) -> Unit, speak: (String) -> Boolean, ttsReady: Boolean) {
+    Page("الوحدات ${language.displayNameArabic}") {
+        language.units.forEach { unit ->
             Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.End) {
                     Text("الوحدة ${unit.order}", style = MaterialTheme.typography.labelMedium)
                     Text(unit.titleArabic, style = MaterialTheme.typography.titleLarge)
                     Text(unit.descriptionArabic)
-                    RussianA0Content.lessons.filter { it.unitId == unit.id }.forEach { lesson ->
+                    language.lessonsOf(unit.id).forEach { lesson ->
                         TextButton(onClick = { onLesson(lesson.id) }) {
                             Text("الدرس ${lesson.order}: ${lesson.titleArabic}  ←")
                         }
@@ -375,6 +413,7 @@ private fun UnitsScreen(onLesson: (String) -> Unit, speak: (String) -> Boolean, 
 @Composable
 private fun LessonScreen(
     lessonId: String,
+    language: LanguageContent,
     onWord: (String) -> Unit,
     onFinished: (Int, Boolean) -> Unit,
     recordAnswer: (String, Int) -> Unit,
@@ -382,13 +421,13 @@ private fun LessonScreen(
     ttsReady: Boolean,
     speak: (String) -> Boolean
 ) {
-    val lesson = RussianA0Content.lessons.firstOrNull { it.id == lessonId }
+    val lesson = language.lessonById(lessonId)
     if (lesson == null) {
         Page("الدرس غير موجود") { Text("تعذر العثور على هذا الدرس في المحتوى الحالي.") }
         return
     }
 
-    val items = lesson.wordEntryIds.mapNotNull { id -> RussianA0Content.words.firstOrNull { it.id == id } }
+    val items = lesson.wordEntryIds.mapNotNull { id -> language.wordById(id) }
     var session by remember(lessonId) { mutableStateOf(LessonSession(items.map { it.id })) }
     var selectedAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
     var writingAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
@@ -424,8 +463,8 @@ private fun LessonScreen(
 
     val context = LocalContext.current
     val exerciseType = ExerciseType.entries[index % ExerciseType.entries.size]
-    val choices = remember(word.id) {
-        (listOf(word) + RussianA0Content.words.filter { it.id != word.id }.shuffled().take(3)).shuffled()
+    val choices = remember(language.languageCode, word.id) {
+        (listOf(word) + language.distractors(word, 3)).shuffled()
     }
     val sentenceTokens = remember(word.id) { word.examples.first().original.trim().split(Regex("\\s+")) }
     val scrambledTokens = remember(word.id) { sentenceTokens.reversed() }
@@ -496,7 +535,7 @@ private fun LessonScreen(
                         ExerciseType.MULTIPLE_CHOICE -> "اختر الترجمة الصحيحة"
                         ExerciseType.WORD_ORDER -> "رتّب كلمات الجملة"
                         ExerciseType.MATCHING -> "طابق الكلمة مع معناها"
-                        ExerciseType.WRITING -> "اكتب الكلمة الروسية"
+                        ExerciseType.WRITING -> "اكتب الكلمة باللغة ${language.displayNameArabic}"
                         ExerciseType.PRONUNCIATION -> "انطق الكلمة بوضوح"
                     },
                     style = MaterialTheme.typography.titleMedium
@@ -539,7 +578,7 @@ private fun LessonScreen(
                             modifier = Modifier.fillMaxWidth().padding(12.dp),
                             singleLine = true,
                             decorationBox = { inner ->
-                                if (writingAnswer.isEmpty()) Text("اكتب هنا باللغة الروسية…")
+                                if (writingAnswer.isEmpty()) Text("اكتب هنا باللغة ${language.displayNameArabic}…")
                                 inner()
                             }
                         )
@@ -611,7 +650,7 @@ private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Uni
             Text("لم يتم العثور على الكلمة.")
         } else {
             ForeignText(word.original, MaterialTheme.typography.headlineLarge)
-            Text("IPA: ${word.ipa}")
+            Text("النطق بالحروف اللاتينية: ${word.ipa}")
             Text("النطق بالعربية: ${word.arabicPronunciation}")
             Text("المعنى: ${word.primaryMeaning}")
             word.additionalMeanings.forEach { Text("• $it") }
@@ -654,6 +693,7 @@ private fun ReviewScreen(dueWordIds: List<String>, words: List<WordEntry>, onWor
 
 @Composable
 private fun BankScreen(
+    language: LanguageContent,
     words: List<WordEntry>,
     onWord: (String) -> Unit,
     onAddWord: (WordEntry) -> Unit
@@ -674,17 +714,17 @@ private fun BankScreen(
             value = query,
             onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("ابحث بالعربية أو الروسية") },
+            label = { Text("ابحث بالعربية أو بلغة المسار") },
             singleLine = true
         )
         Text("إضافة كلمة خاصة", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(original, { original = it }, modifier = Modifier.fillMaxWidth(), label = { Text("الكلمة الروسية") }, singleLine = true)
+        OutlinedTextField(original, { original = it }, modifier = Modifier.fillMaxWidth(), label = { Text("الكلمة بـ${language.displayNameArabic}") }, singleLine = true)
         OutlinedTextField(meaning, { meaning = it }, modifier = Modifier.fillMaxWidth(), label = { Text("المعنى بالعربية") }, singleLine = true)
-        OutlinedTextField(ipa, { ipa = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IPA (اختياري)") }, singleLine = true)
+        OutlinedTextField(ipa, { ipa = it }, modifier = Modifier.fillMaxWidth(), label = { Text("IPA أو رومنة (اختياري)") }, singleLine = true)
         OutlinedTextField(arabicPronunciation, { arabicPronunciation = it }, modifier = Modifier.fillMaxWidth(), label = { Text("النطق بالعربية") }, singleLine = true)
-        OutlinedTextField(exampleOne, { exampleOne = it }, modifier = Modifier.fillMaxWidth(), label = { Text("مثال روسي 1") })
+        OutlinedTextField(exampleOne, { exampleOne = it }, modifier = Modifier.fillMaxWidth(), label = { Text("مثال 1") })
         OutlinedTextField(exampleOneMeaning, { exampleOneMeaning = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ترجمة المثال 1") })
-        OutlinedTextField(exampleTwo, { exampleTwo = it }, modifier = Modifier.fillMaxWidth(), label = { Text("مثال روسي 2") })
+        OutlinedTextField(exampleTwo, { exampleTwo = it }, modifier = Modifier.fillMaxWidth(), label = { Text("مثال 2") })
         OutlinedTextField(exampleTwoMeaning, { exampleTwoMeaning = it }, modifier = Modifier.fillMaxWidth(), label = { Text("ترجمة المثال 2") })
         Button(
             enabled = original.isNotBlank() && meaning.isNotBlank() &&
@@ -694,7 +734,7 @@ private fun BankScreen(
                 onAddWord(
                     WordEntry(
                         id = "custom-${java.util.UUID.randomUUID()}",
-                        languageCode = "ru",
+                        languageCode = language.languageCode,
                         unitId = "custom",
                         lessonId = "custom",
                         original = original.trim(),
@@ -740,9 +780,9 @@ private fun BankScreen(
 }
 
 @Composable
-private fun ConversationsScreen(ttsReady: Boolean, speak: (String) -> Boolean) {
+private fun ConversationsScreen(language: LanguageContent, ttsReady: Boolean, speak: (String) -> Boolean) {
     Page("المحادثات العملية") {
-        RussianA0Content.conversations.forEach { scenario ->
+        language.conversations.forEach { scenario ->
             Text(scenario.titleArabic, style = MaterialTheme.typography.titleLarge)
             scenario.steps.forEachIndexed { index, step ->
                 Card(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
@@ -765,10 +805,11 @@ private fun ConversationsScreen(ttsReady: Boolean, speak: (String) -> Boolean) {
 }
 
 @Composable
-private fun ChallengeScreen(ttsReady: Boolean, speak: (String) -> Boolean, loadExisting: suspend () -> com.linguaforge.data.local.DailyChallengeEntity?, onComplete: (Int) -> Unit) {
-    val daily = remember {
-        val seed = Math.floorMod(LocalDate.now().toEpochDay(), RussianA0Content.words.size.toLong()).toInt()
-        (0 until 5).map { offset -> RussianA0Content.words[(seed + offset * 7) % RussianA0Content.words.size] }
+private fun ChallengeScreen(language: LanguageContent, ttsReady: Boolean, speak: (String) -> Boolean, loadExisting: suspend () -> com.linguaforge.data.local.DailyChallengeEntity?, onComplete: (Int) -> Unit) {
+    val pool = language.words
+    val daily = remember(pool) {
+        val seed = Math.floorMod(LocalDate.now().toEpochDay(), pool.size.toLong()).toInt()
+        (0 until 5).map { offset -> pool[(seed + offset * 7) % pool.size] }
     }
     var current by rememberSaveable { mutableIntStateOf(0) }
     var score by rememberSaveable { mutableIntStateOf(0) }
@@ -798,8 +839,8 @@ private fun ChallengeScreen(ttsReady: Boolean, speak: (String) -> Boolean, loadE
             Text("السؤال ${current + 1} من 5")
             ForeignText(item.original, MaterialTheme.typography.headlineMedium)
             item.examples.firstOrNull()?.let { Text(it.arabicPronunciation) }
-            val options = remember(item.id) {
-                (listOf(item) + RussianA0Content.words.filter { it.id != item.id }.shuffled().take(3)).shuffled()
+            val options = remember(language.languageCode, item.id) {
+                (listOf(item) + language.distractors(item, 3)).shuffled()
             }
             options.forEach { option ->
                 Button(onClick = {

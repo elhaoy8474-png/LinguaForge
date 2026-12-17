@@ -5,6 +5,7 @@ import com.linguaforge.core.content.ConversationReply
 import com.linguaforge.core.content.ConversationScenario
 import com.linguaforge.core.content.ConversationStep
 import com.linguaforge.core.content.ExampleSentence
+import com.linguaforge.core.content.LanguageContent
 import com.linguaforge.core.content.LearningLesson
 import com.linguaforge.core.content.LearningUnit
 import com.linguaforge.core.content.PartOfSpeech
@@ -14,7 +15,13 @@ import com.linguaforge.core.content.WordEntry
  * Curated beginner Russian seed content. The transliterations are learning aids,
  * not phonetic substitutes; ambiguous stress or regional usage is flagged.
  */
-object RussianA0Content {
+object RussianA0Content : LanguageContent {
+    override val languageCode = "ru"
+    override val displayNameArabic = "الروسية"
+    override val flagEmoji = "🇷🇺"
+    override val level = "A0"
+    override val speechLocaleTag = "ru-RU"
+
     private fun word(
         id: String, unit: String, lesson: String, ru: String, ipa: String, arPron: String,
         meaning: String, extra: List<String>, pos: PartOfSpeech,
@@ -34,7 +41,7 @@ object RussianA0Content {
         needsReview = review
     )
 
-    val alphabet = listOf(
+    override val alphabet = listOf(
         AlphabetEntry("ru-a","ru","А а","/a/ مثل أَ","арбуз — بطيخ"),
         AlphabetEntry("ru-b","ru","Б б","/b/ مثل ب","брат — أخ"),
         AlphabetEntry("ru-v","ru","В в","/v/ مثل ڤ","вода — ماء"),
@@ -49,13 +56,13 @@ object RussianA0Content {
         AlphabetEntry("ru-m","ru","М м","/m/ مثل م","мама — أم")
     )
 
-    val units = listOf(
+    override val units = listOf(
         LearningUnit("ru-u1","ru","التعارف والتحيات","قدّم نفسك واستخدم العبارات اليومية الأساسية.",1,listOf("ru-u1-l1","ru-u1-l2")),
         LearningUnit("ru-u2","ru","الطعام والتسوق","اطلب الطعام واسأل عن الأسعار والكميات.",2,listOf("ru-u2-l1","ru-u2-l2")),
         LearningUnit("ru-u3","ru","التنقل والطوارئ","اسأل عن الاتجاهات واطلب المساعدة بأمان.",3,listOf("ru-u3-l1","ru-u3-l2"))
     )
 
-    val lessons = listOf(
+    override val lessons = listOf(
         LearningLesson("ru-u1-l1","ru-u1","التحية واللباقة",1,listOf("ru-hello","ru-hello-formal","ru-thanks","ru-please","ru-excuse","ru-yes","ru-no","ru-how-are-you")),
         LearningLesson("ru-u1-l2","ru-u1","التعريف بالنفس والعبارات المهمة",2,listOf("ru-my-name","ru-nice-meet","ru-goodbye","ru-sorry","ru-how-much","ru-toilet","ru-dont-understand","ru-help")),
         LearningLesson("ru-u2-l1","ru-u2","في المقهى والمطعم",1,listOf("ru-water","ru-coffee","ru-tea","ru-menu","ru-bill","ru-delicious","ru-without","ru-i-want")),
@@ -64,7 +71,7 @@ object RussianA0Content {
         LearningLesson("ru-u3-l2","ru-u3","المساعدة والطوارئ",2,listOf("ru-lost","ru-police","ru-doctor","ru-hospital","ru-danger","ru-call","ru-address","ru-no-help"))
     )
 
-    val words = listOf(
+    override val words = listOf(
         // Unit 1 — Introductions (16 required everyday expressions)
         word("ru-hello","ru-u1","ru-u1-l1","Привет","/prʲɪˈvʲet/","بريڤييت","مرحباً",listOf("أهلاً"),PartOfSpeech.INTERJECTION,"Привет, Анна!","مرحباً يا آنا!","بريڤييت، آنا","Привет! Как дела?","أهلاً! كيف الحال؟","بريڤييت! كاك ديلا؟","تحية غير رسمية بين الأصدقاء ومن هم في سن متقارب.","لا تستخدمها في المواقف الرسمية أو مع شخص لا تعرفه."),
         word("ru-hello-formal","ru-u1","ru-u1-l1","Здравствуйте","/ˈzdrastvʊjtʲɪ/","زدراستڤويتي","مرحباً (رسمي)",listOf("تحية مهذبة"),PartOfSpeech.INTERJECTION,"Здравствуйте, Иван Петрович.","مرحباً، سيد إيفان بتروفيتش.","زدراستڤويتي، إيڤان بيتروڤيتش","Здравствуйте! Чем могу помочь?","مرحباً! كيف يمكنني المساعدة؟","زدراستڤويتي! چيم ماگو پاموچ؟","صيغة مهذبة شائعة مع الغرباء وكبار السن وفي المتاجر.","تجنّب نطق كل الحروف بوضوح منفصل؛ تجمع الحروف الأولى صعب على المبتدئ.",true),
@@ -120,7 +127,7 @@ object RussianA0Content {
         word("ru-no-help","ru-u3","ru-u3-l2","Мне нужна помощь","/mnʲe nʊʐˈna ˈpoməɕː/","مني نوجنا پوموش","أحتاج إلى مساعدة",listOf("أنا بحاجة للمساعدة"),PartOfSpeech.PHRASE,"Мне нужна помощь, пожалуйста.","أحتاج إلى مساعدة من فضلك.","مني نوجنا پوموش، پاجالستا","Мне нужна медицинская помощь.","أحتاج إلى مساعدة طبية.","مني نوجنا ميديتسينسكايا پوموش","عبارة واضحة عند الحاجة إلى مساعدة عامة أو طبية.","نحتاج нужна لأن كلمة помощь مؤنثة.")
     )
 
-    val conversations = listOf(
+    override val conversations = listOf(
         ConversationScenario("ru-cafe","ru","في المقهى","مقهى",listOf(
             ConversationStep("Здравствуйте! Что будете заказывать?","مرحباً! ماذا ستطلب؟","زدراستڤويتي! شتو بوديتي زاكازِيڤات؟",listOf(
                 ConversationReply("Я хочу кофе, пожалуйста.","أريد قهوة من فضلك.","يا خاتشو كوفي، پاجالستا","طلب مباشر ومهذب."),

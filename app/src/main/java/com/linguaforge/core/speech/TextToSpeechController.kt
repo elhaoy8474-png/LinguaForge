@@ -2,6 +2,7 @@ package com.linguaforge.core.speech
 
 import android.content.Context
 import android.speech.tts.TextToSpeech
+import com.linguaforge.core.content.LanguageCatalog
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,7 +20,7 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
     private val mutableStatus = MutableStateFlow<TtsStatus>(TtsStatus.Initializing)
     val status: StateFlow<TtsStatus> = mutableStatus.asStateFlow()
 
-    private var selectedLocale: Locale = Locale("ru")
+    private var selectedLocale: Locale = Locale.forLanguageTag(LanguageCatalog.default.speechLocaleTag)
     private var speechRate: Float = 1.0f
 
     override fun onInit(result: Int) {
@@ -30,13 +31,12 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
         applyLanguage()
     }
 
+    /**
+     * The voice follows the learning track: each track declares its own BCP-47 tag,
+     * so adding a language never needs a change here.
+     */
     fun setLanguage(languageCode: String) {
-        selectedLocale = when (languageCode) {
-            "ru" -> Locale("ru")
-            "ko" -> Locale.KOREAN
-            "it" -> Locale.ITALIAN
-            else -> Locale("ru")
-        }
+        selectedLocale = Locale.forLanguageTag(LanguageCatalog.resolve(languageCode).speechLocaleTag)
         if (mutableStatus.value != TtsStatus.Initializing) applyLanguage()
     }
 

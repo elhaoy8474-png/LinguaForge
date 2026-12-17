@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import com.linguaforge.core.content.LanguageCatalog
 
 sealed interface SpeechInputResult {
     data class Recognized(val text: String) : SpeechInputResult
@@ -19,6 +20,12 @@ sealed interface SpeechInputResult {
 class SpeechRecognitionController(context: Context) {
     private val appContext = context.applicationContext
     private var recognizer: SpeechRecognizer? = null
+    private var localeTag: String = LanguageCatalog.default.speechLocaleTag
+
+    /** Pronunciation scoring must listen in the language being learned. */
+    fun setLanguage(languageCode: String) {
+        localeTag = LanguageCatalog.resolve(languageCode).speechLocaleTag
+    }
 
     fun start(onResult: (SpeechInputResult) -> Unit): Boolean {
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
@@ -63,8 +70,8 @@ class SpeechRecognitionController(context: Context) {
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ru-RU")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "ru-RU")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
