@@ -1,7 +1,14 @@
 package com.linguaforge.core.speech
 
 import android.content.Context
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.MediaPlayer
+import android.media.audiofx.LoudnessEnhancer
+import android.os.Bundle
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import java.io.File
 import com.linguaforge.core.content.LanguageCatalog
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,9 +23,15 @@ sealed interface TtsStatus {
 }
 
 class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
+    private val context = context.applicationContext
     private val engine = TextToSpeech(context.applicationContext, this)
     private val mutableStatus = MutableStateFlow<TtsStatus>(TtsStatus.Initializing)
     val status: StateFlow<TtsStatus> = mutableStatus.asStateFlow()
+
+    private var boost: Float = 1.0f
+    private var player: MediaPlayer? = null
+    private var enhancer: LoudnessEnhancer? = null
+    private val pendingFiles = mutableMapOf<String, File>()
 
     private var selectedLocale: Locale = Locale.forLanguageTag(LanguageCatalog.default.speechLocaleTag)
     private var speechRate: Float = 1.0f
@@ -28,6 +41,17 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
             mutableStatus.value = TtsStatus.EngineUnavailable
             return
         }
+        engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+            override fun onDone(utteranceId: String?) {
+                val file = utteranceId?.let { pendingFiles.remove(it) } ?: return
+                playSynthesised(file)
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                utteranceId?.let { pendingFiles.remove(it)?.delete() }
+            }
+        })
         applyLanguage()
     }
 
@@ -62,6 +86,90 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
     fun speak(text: String): Boolean = speak(text, speechRate)
 
     /**
+     * 1.0 = device volume, up to 3.0 = 300%. Above 100% the utterance is synthesised to a
+     * cache file and played through a MediaPlayer so a LoudnessEnhancer can be attached to a
+     * known audio session — the same mechanism the cloudSTREAM3 player uses. Any failure
+     * falls back to plain engine speech, which is always audible.
+     */
+    fun setBoost(factor: Float) {
+        boost = factor.coerceIn(1.0f, 3.0f)
+        enhancer?.let {
+            runCatching { if (boost > 1.0f) it.setTargetGain(gainMillibels()) else it.enabled = false }
+        }
+    }
+
+    private fun gainMillibels(): Int = ((boost - 1.0f) * 1000f).toInt().coerceIn(0, 2000)
+
+    private fun speakBoosted(text: String): Boolean = runCatching {
+        releasePlayback()
+        pruneCache()
+        val id = "linguaforge-" + System.nanoTime()
+        val file = File(context.cacheDir, "tts-" + id + ".wav")
+        pendingFiles[id] = file
+        val result = engine.synthesizeToFile(text, Bundle(), file, id)
+        if (result != TextToSpeech.SUCCESS) {
+            pendingFiles.remove(id)?.delete()
+            false
+        } else {
+            true
+        }
+    }.getOrDefault(false)
+
+    private fun playSynthesised(file: File) {
+        try {
+            if (!file.exists() || file.length() <= 0L) {
+                file.delete()
+                return
+            }
+            releasePlayback()
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+            )
+            mp.setDataSource(file.absolutePath)
+            mp.prepare()
+            player = mp
+            val sessionId = mp.audioSessionId
+            if (sessionId != AudioManager.ERROR && sessionId != 0 && boost > 1.0001f) {
+                runCatching {
+                    enhancer = LoudnessEnhancer(sessionId).apply {
+                        setTargetGain(gainMillibels())
+                        enabled = true
+                    }
+                }
+            }
+            mp.setOnCompletionListener { completed ->
+                releasePlayback()
+                completed.release()
+                file.delete()
+            }
+            mp.start()
+        } catch (t: Throwable) {
+            releasePlayback()
+            file.delete()
+        }
+    }
+
+    private fun releasePlayback() {
+        runCatching { enhancer?.release() }
+        enhancer = null
+        runCatching { player?.release() }
+        player = null
+    }
+
+    private fun pruneCache() {
+        runCatching {
+            context.cacheDir.listFiles { f -> f.name.startsWith("tts-") }
+                ?.sortedByDescending { it.lastModified() }
+                ?.drop(6)
+                ?.forEach { it.delete() }
+        }
+    }
+
+    /**
      * Speaks [text] at [rate]. The override exists so a single word can be played slowly
      * without changing the learner's saved speech-rate setting; the rate is set on every
      * call instead of being restored afterwards, because some engines read it when the
@@ -71,8 +179,12 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
         if (mutableStatus.value != TtsStatus.Ready || text.isBlank()) return false
         return runCatching {
             engine.setSpeechRate(rate.coerceIn(0.4f, 2.0f))
-            val utteranceId = "linguaforge-" + System.nanoTime()
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.SUCCESS
+            if (boost > 1.0001f && speakBoosted(text)) {
+                true
+            } else {
+                val utteranceId = "linguaforge-" + System.nanoTime()
+                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.SUCCESS
+            }
         }.getOrDefault(false)
     }
 
@@ -83,6 +195,7 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
     }
 
     fun shutdown() {
+        releasePlayback()
         engine.stop()
         engine.shutdown()
     }

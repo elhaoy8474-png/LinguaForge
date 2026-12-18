@@ -22,6 +22,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -47,6 +48,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -59,6 +61,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.linguaforge.AppContainer
+import com.linguaforge.R
 import com.linguaforge.ui.theme.LinguaForgeTheme
 import com.linguaforge.ui.frequency.FrequencyPhrasebookScreen
 import com.linguaforge.ui.translate.ConversationTranslatorScreen
@@ -156,6 +159,10 @@ fun LinguaForgeApp(container: AppContainer) {
         }
     }
 
+    LaunchedEffect(settings.volumeBoost) {
+        container.textToSpeechController.setBoost(settings.volumeBoost)
+    }
+
     LinguaForgeTheme(darkTheme = settings.darkTheme) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Scaffold(
@@ -163,17 +170,17 @@ fun LinguaForgeApp(container: AppContainer) {
             bottomBar = {
                 NavigationBar {
                     val tabs = listOf(
-                        Triple(Routes.HOME, "الرئيسية", "⌂"),
-                        Triple(Routes.BANK, "الكلمات", "▤"),
-                        Triple(Routes.CONVERSATIONS, "المحادثات", "◉"),
-                        Triple(Routes.STATS, "الإحصائيات", "▥"),
-                        Triple(Routes.SETTINGS, "الإعدادات", "⚙")
+                        Triple(Routes.HOME, "الرئيسية", R.drawable.ic_home),
+                        Triple(Routes.BANK, "الكلمات", R.drawable.ic_words),
+                        Triple(Routes.CONVERSATIONS, "المحادثات", R.drawable.ic_speaker),
+                        Triple(Routes.STATS, "الإحصائيات", R.drawable.ic_stats),
+                        Triple(Routes.SETTINGS, "الإعدادات", R.drawable.ic_settings)
                     )
                     tabs.forEach { (destination, label, icon) ->
                         NavigationBarItem(
                             selected = route == destination,
                             onClick = { nav.navigate(destination) { launchSingleTop = true } },
-                            icon = { Text(icon) },
+                            icon = { Icon(painterResource(icon), contentDescription = label, modifier = Modifier.size(22.dp)) },
                             label = { Text(label) }
                         )
                     }
@@ -331,7 +338,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         onSpeechRate = {
                             scope.launch { container.settingsRepository.setSpeechRate(it) }
                         },
-                        onDailyGoal = { scope.launch { container.settingsRepository.setDailyGoal(it) } }
+                        onDailyGoal = { scope.launch { container.settingsRepository.setDailyGoal(it) } },
+                        volumeBoost = settings.volumeBoost,
+                        onVolumeBoost = { scope.launch { container.settingsRepository.setVolumeBoost(it) } }
                     )
                 }
                 composable(Routes.TRANSLATOR) {
@@ -913,7 +922,9 @@ private fun SettingsScreen(
     onOpenTtsSettings: () -> Unit,
     onDarkTheme: (Boolean) -> Unit,
     onSpeechRate: (Float) -> Unit,
-    onDailyGoal: (Int) -> Unit
+    onDailyGoal: (Int) -> Unit,
+    volumeBoost: Float,
+    onVolumeBoost: (Float) -> Unit
 ) {
     var reminderTimeInput by rememberSaveable { mutableStateOf(reminderTime) }
     var notificationMessage by rememberSaveable { mutableStateOf("") }
@@ -931,6 +942,16 @@ private fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(0.7f, 1.0f, 1.3f).forEach { rate ->
                 Button(onClick = { onSpeechRate(rate) }) { Text("${rate}x") }
+            }
+        }
+        Text("أقصى مستوى للصوت: ${(volumeBoost * 100).toInt()}%")
+        Text(
+            "فوق 100% يُرفع الصوت بمضخّم LoudnessEnhancer على جلسة التشغيل نفسها، مثل مشغل الفيديو في كلاود3.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(1.0f, 1.5f, 2.0f, 2.5f, 3.0f).forEach { factor ->
+                Button(onClick = { onVolumeBoost(factor) }) { Text("${(factor * 100).toInt()}%") }
             }
         }
         Text("الهدف اليومي: $dailyGoal")

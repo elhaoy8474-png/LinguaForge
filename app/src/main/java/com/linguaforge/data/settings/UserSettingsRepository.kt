@@ -19,7 +19,8 @@ data class UserSettings(
     val speechRate: Float = 1.0f,
     val dailyGoal: Int = 10,
     val reminderEnabled: Boolean = false,
-    val reminderTime: String = "20:00"
+    val reminderTime: String = "20:00",
+    val volumeBoost: Float = 1.0f
 )
 
 class UserSettingsRepository(private val context: Context) {
@@ -30,6 +31,7 @@ class UserSettingsRepository(private val context: Context) {
         val dailyGoal = intPreferencesKey("daily_goal")
         val reminderEnabled = booleanPreferencesKey("reminder_enabled")
         val reminderTime = stringPreferencesKey("reminder_time")
+        val volumeBoost = intPreferencesKey("volume_boost_percent")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { preferences ->
@@ -41,7 +43,8 @@ class UserSettingsRepository(private val context: Context) {
             speechRate = (preferences[Keys.speechRate] ?: 100) / 100f,
             dailyGoal = (preferences[Keys.dailyGoal] ?: 10).coerceIn(5, 60),
             reminderEnabled = preferences[Keys.reminderEnabled] ?: false,
-            reminderTime = preferences[Keys.reminderTime] ?: "20:00"
+            reminderTime = preferences[Keys.reminderTime] ?: "20:00",
+            volumeBoost = (preferences[Keys.volumeBoost] ?: 100) / 100f
         )
     }
 
@@ -62,6 +65,12 @@ class UserSettingsRepository(private val context: Context) {
     suspend fun setDailyGoal(goal: Int) {
         require(goal in 5..60)
         context.settingsDataStore.edit { it[Keys.dailyGoal] = goal }
+    }
+
+    /** 1.0 to 3.0; 3.0 is the 300% ceiling. */
+    suspend fun setVolumeBoost(factor: Float) {
+        require(factor in 1.0f..3.0f)
+        context.settingsDataStore.edit { it[Keys.volumeBoost] = (factor * 100).toInt() }
     }
 
     suspend fun setReminder(enabled: Boolean, time: String) {
