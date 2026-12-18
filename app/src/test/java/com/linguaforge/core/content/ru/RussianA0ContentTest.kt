@@ -8,7 +8,7 @@ class RussianA0ContentTest {
     @Test fun curriculumContainsThreeUnitsAndFortyEightVocabularyItems() {
         assertEquals(3, RussianA0Content.units.size)
         assertEquals(48, RussianA0Content.words.size)
-        assertEquals(12, RussianA0Content.alphabet.size)
+        assertEquals(33, RussianA0Content.alphabet.size)
     }
 
     @Test fun everyLessonHasEightToTwelveItemsAndAllItemsAreAssignedOnce() {

@@ -10,7 +10,7 @@ class KoreanA0ContentTest {
     @Test fun curriculumContainsOneUnitAndSixteenVocabularyItems() {
         assertEquals(1, KoreanA0Content.units.size)
         assertEquals(16, KoreanA0Content.words.size)
-        assertEquals(6, KoreanA0Content.alphabet.size)
+        assertEquals(24, KoreanA0Content.alphabet.size)
     }
 
     @Test fun everyLessonHasEightToTwelveItemsAndAllItemsAreAssignedOnce() {
