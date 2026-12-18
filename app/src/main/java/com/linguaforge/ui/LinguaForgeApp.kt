@@ -60,6 +60,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.linguaforge.AppContainer
 import com.linguaforge.ui.theme.LinguaForgeTheme
+import com.linguaforge.ui.frequency.FrequencyPhrasebookScreen
+import com.linguaforge.ui.translate.ConversationTranslatorScreen
 import com.linguaforge.core.content.ExerciseType
 import com.linguaforge.core.content.ExampleSentence
 import com.linguaforge.core.content.PartOfSpeech
@@ -70,8 +72,7 @@ import com.linguaforge.core.learning.LearningViewModel
 import com.linguaforge.core.learning.LessonEngine
 import com.linguaforge.core.learning.LessonSession
 import com.linguaforge.core.learning.LessonAnswerResult
-import com.linguaforge.core.learning.PronunciationScorer
-import com.linguaforge.core.speech.SpeechInputResult
+import com.linguaforge.core.learning.PronunciationCoach
 import com.linguaforge.core.speech.TtsStatus
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberCoroutineScope
@@ -89,6 +90,8 @@ private object Routes {
     const val CONVERSATIONS = "conversations"
     const val CHALLENGE = "challenge"
     const val STATS = "stats"
+    const val TRANSLATOR = "translator"
+    const val PHRASEBOOK = "phrasebook"
     const val SETTINGS = "settings"
     fun lesson(id: String) = "lesson/$id"
     fun word(id: String) = "word/$id"
@@ -188,6 +191,8 @@ fun LinguaForgeApp(container: AppContainer) {
                         onLanguage = { nav.navigate(Routes.LANGUAGE) },
                         onReview = { nav.navigate(Routes.REVIEW) },
                         onChallenge = { nav.navigate(Routes.CHALLENGE) },
+                        onTranslate = { nav.navigate(Routes.TRANSLATOR) },
+                        onPhrasebook = { nav.navigate(Routes.PHRASEBOOK) },
                         language = activeLanguage,
                         streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         xp = languageStats?.xp ?: 0,
@@ -230,9 +235,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         recordAnswer = { wordId, quality ->
                             learningViewModel.recordAnswer(wordId, activeLanguage.languageCode, quality)
                         },
-                        recognize = { callback -> container.speechRecognitionController.start(callback) },
+                        speechController = container.speechRecognitionController,
                         ttsReady = ttsStatus == TtsStatus.Ready,
-                        speak = { container.textToSpeechController.speak(it) }
+                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) }
                     )
                 }
                 composable(Routes.RESULT) {
@@ -242,9 +247,40 @@ fun LinguaForgeApp(container: AppContainer) {
                     Routes.WORD,
                     arguments = listOf(navArgument("wordId") { type = NavType.StringType })
                 ) { entry ->
-                    WordScreen(entry.arguments?.getString("wordId").orEmpty(), words = vocabulary, onBack = { nav.popBackStack() }, ttsReady = ttsStatus == TtsStatus.Ready, speak = { container.textToSpeechController.speak(it) })
+                    WordScreen(
+                        wordId = entry.arguments?.getString("wordId").orEmpty(),
+                        words = vocabulary,
+                        language = activeLanguage,
+                        onBack = { nav.popBackStack() },
+                        speechController = container.speechRecognitionController,
+                        ttsReady = ttsStatus == TtsStatus.Ready,
+                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) }
+                    )
                 }
-                composable(Routes.REVIEW) { ReviewScreen(dueWordIds = dueProgress.map { it.wordId }, words = vocabulary, onWord = { nav.navigate(Routes.word(it)) }) }
+                composable(Routes.REVIEW) {
+                    val reviewSession by learningViewModel.reviewSession.collectAsState()
+                    val reviewCounts by learningViewModel.reviewCounts.collectAsState()
+                    LaunchedEffect(activeLanguage.languageCode) {
+                        learningViewModel.refreshReviewCounts(activeLanguage.languageCode)
+                    }
+                    ReviewSessionScreen(
+                        session = reviewSession,
+                        dueCount = reviewCounts.due,
+                        newCount = reviewCounts.fresh,
+                        onStart = { learningViewModel.startReviewSession(activeLanguage.languageCode) },
+                        onReveal = { learningViewModel.revealCard() },
+                        onTypedChange = { learningViewModel.updateTypedAnswer(it) },
+                        onCheckTyped = { learningViewModel.checkTypedAnswer() },
+                        onGrade = { learningViewModel.gradeCurrentCard(it) },
+                        onExit = {
+                            learningViewModel.endReviewSession()
+                            nav.popBackStack()
+                        },
+                        onOpenWord = { nav.navigate(Routes.word(it)) },
+                        ttsReady = ttsStatus == TtsStatus.Ready,
+                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) }
+                    )
+                }
                 composable(Routes.BANK) {
                     BankScreen(
                         language = activeLanguage,
@@ -298,6 +334,19 @@ fun LinguaForgeApp(container: AppContainer) {
                         onDailyGoal = { scope.launch { container.settingsRepository.setDailyGoal(it) } }
                     )
                 }
+                composable(Routes.TRANSLATOR) {
+                    ConversationTranslatorScreen(factory = container.conversationTranslatorFactory)
+                }
+                composable(Routes.PHRASEBOOK) {
+                    FrequencyPhrasebookScreen(
+                        speak = { languageCode, text ->
+                            container.conversationSpeaker.speak(
+                                com.linguaforge.core.translate.TranslationLanguages.resolve(languageCode).ttsLocale,
+                                text
+                            )
+                        }
+                    )
+                }
             }
         }
         }
@@ -305,7 +354,7 @@ fun LinguaForgeApp(container: AppContainer) {
 }
 
 @Composable
-private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
         horizontalAlignment = Alignment.End,
@@ -318,7 +367,7 @@ private fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
+private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, onTranslate: () -> Unit, onPhrasebook: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
     Page("LinguaForge") {
         Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -344,8 +393,10 @@ private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: ()
         }
         Spacer(Modifier.height(12.dp))
         ActionCard("📖", "الوحدات والدروس", "ابدأ من التحيات والتعارف", onStart)
-        ActionCard("🔁", "مراجعة الكلمات", "الكلمات التي تحتاج إلى تثبيت", onReview)
+        ActionCard("🔁", "جلسة المراجعة", "اسألك، وتقيّم نفسك، والجدول بيتحرك", onReview)
         ActionCard("🎯", "التحدي اليومي", "خمسة أسئلة من محتوى ${language.displayNameArabic}", onChallenge)
+        ActionCard("🗣", "المترجم الحواري", "تحدث مع أي شخص بلغتين — كتابة وصوت", onTranslate)
+        ActionCard("📚", "العبارات الأكثر استخداماً", "كوري وروسي — الكلمات اللي تُقال فعلاً", onPhrasebook)
         ActionCard("🌐", "اختيار اللغة", "الروسية والكورية متاحتان الآن", onLanguage)
     }
 }
@@ -417,9 +468,9 @@ private fun LessonScreen(
     onWord: (String) -> Unit,
     onFinished: (Int, Boolean) -> Unit,
     recordAnswer: (String, Int) -> Unit,
-    recognize: ((SpeechInputResult) -> Unit) -> Boolean,
+    speechController: com.linguaforge.core.speech.SpeechRecognitionController,
     ttsReady: Boolean,
-    speak: (String) -> Boolean
+    speak: (String, Float) -> Boolean
 ) {
     val lesson = language.lessonById(lessonId)
     if (lesson == null) {
@@ -432,7 +483,6 @@ private fun LessonScreen(
     var selectedAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
     var writingAnswer by rememberSaveable(lessonId) { mutableStateOf("") }
     var orderedTokens by rememberSaveable(lessonId) { mutableStateOf(emptyList<String>()) }
-    var recognizedText by rememberSaveable(lessonId) { mutableStateOf("") }
     var pronunciationScore by rememberSaveable(lessonId) { mutableIntStateOf(-1) }
     var feedback by rememberSaveable(lessonId) { mutableStateOf("") }
 
@@ -461,39 +511,17 @@ private fun LessonScreen(
         return
     }
 
-    val context = LocalContext.current
     val exerciseType = ExerciseType.entries[index % ExerciseType.entries.size]
     val choices = remember(language.languageCode, word.id) {
         (listOf(word) + language.distractors(word, 3)).shuffled()
     }
     val sentenceTokens = remember(word.id) { word.examples.first().original.trim().split(Regex("\\s+")) }
     val scrambledTokens = remember(word.id) { sentenceTokens.reversed() }
-    val microphonePermission = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        if (granted) {
-            recognize { result ->
-                when (result) {
-                    is SpeechInputResult.Recognized -> {
-                        recognizedText = result.text
-                        pronunciationScore = PronunciationScorer.score(word.original, result.text)
-                        feedback = "تم تحليل النطق."
-                    }
-                    SpeechInputResult.PermissionRequired -> feedback = "يلزم إذن الميكروفون."
-                    SpeechInputResult.RecognitionUnavailable -> feedback = "التعرف على الكلام غير متاح؛ يمكنك تخطي السؤال."
-                    is SpeechInputResult.Failed -> feedback = "لم يتم التعرف على الكلام. حاول مرة أخرى."
-                }
-            }
-        } else {
-            feedback = "لم يتم منح إذن الميكروفون؛ يمكنك تخطي سؤال النطق."
-        }
-    }
 
     fun clearAnswerState() {
         selectedAnswer = ""
         writingAnswer = ""
         orderedTokens = emptyList()
-        recognizedText = ""
         pronunciationScore = -1
         feedback = ""
     }
@@ -544,7 +572,7 @@ private fun LessonScreen(
                 ForeignText(word.original, MaterialTheme.typography.headlineMedium)
                 Text("النطق التقريبي: ${word.arabicPronunciation}")
                 if (exerciseType != ExerciseType.PRONUNCIATION) {
-                    Button(onClick = { speak(word.original) }, enabled = ttsReady) { Text("🔊 تشغيل النطق") }
+                    Button(onClick = { speak(word.original, 1.0f) }, enabled = ttsReady) { Text("🔊 تشغيل النطق") }
                 }
 
                 when (exerciseType) {
@@ -584,28 +612,14 @@ private fun LessonScreen(
                         )
                     }
                     ExerciseType.PRONUNCIATION -> {
-                        Button(onClick = {
-                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                recognize { result ->
-                                    when (result) {
-                                        is SpeechInputResult.Recognized -> {
-                                            recognizedText = result.text
-                                            pronunciationScore = PronunciationScorer.score(word.original, result.text)
-                                            feedback = "اكتمل تقييم النطق."
-                                        }
-                                        SpeechInputResult.PermissionRequired -> feedback = "يلزم إذن الميكروفون."
-                                        SpeechInputResult.RecognitionUnavailable -> feedback = "التعرف على الكلام غير متاح؛ تخطَّ السؤال."
-                                        is SpeechInputResult.Failed -> feedback = "لم يتم التعرف على الكلام؛ حاول مرة أخرى."
-                                    }
-                                }
-                            } else {
-                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        }) { Text("🎙 ابدأ التسجيل") }
-                        if (recognizedText.isNotBlank()) {
-                            ForeignText(recognizedText, MaterialTheme.typography.titleMedium)
-                            Text("درجة التشابه: $pronunciationScore%")
-                        }
+                        PronunciationPractice(
+                            word = word,
+                            languageTag = language.speechLocaleTag,
+                            controller = speechController,
+                            ttsReady = ttsReady,
+                            speak = speak,
+                            onVerdict = { verdict -> pronunciationScore = verdict?.score ?: -1 }
+                        )
                     }
                 }
 
@@ -617,7 +631,7 @@ private fun LessonScreen(
                                 choices.firstOrNull { it.id == selectedAnswer }?.id == word.id
                             ExerciseType.WORD_ORDER -> orderedTokens == sentenceTokens
                             ExerciseType.WRITING -> writingAnswer.trim().equals(word.original, ignoreCase = true)
-                            ExerciseType.PRONUNCIATION -> pronunciationScore >= 80
+                            ExerciseType.PRONUNCIATION -> pronunciationScore >= PronunciationCoach.CLOSE_THRESHOLD
                         }
                         advance(correct)
                     },
@@ -637,13 +651,21 @@ private fun LessonScreen(
 @Composable
 private fun ResultScreen(onContinue: () -> Unit) {
     Page("أحسنت!") {
-        Text("انتهيت من جلسة التعلّم. ستظهر مراجعات الكلمات عند ربط حفظ تقدم الدرس.")
+        Text("انتهيت من جلسة التعلّم. الكلمات اللي أجبتها صح دخلت جدول المراجعة، وهترجعلك في جلسة المراجعة في الوقت اللي محتاجة ترجع فيه.")
         Button(onClick = onContinue) { Text("العودة إلى الوحدات") }
     }
 }
 
 @Composable
-private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Unit, ttsReady: Boolean, speak: (String) -> Boolean) {
+private fun WordScreen(
+    wordId: String,
+    words: List<WordEntry>,
+    language: LanguageContent,
+    onBack: () -> Unit,
+    speechController: com.linguaforge.core.speech.SpeechRecognitionController,
+    ttsReady: Boolean,
+    speak: (String, Float) -> Boolean
+) {
     val word = words.firstOrNull { it.id == wordId }
     Page(word?.primaryMeaning ?: "الكلمة غير موجودة") {
         if (word == null) {
@@ -654,7 +676,14 @@ private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Uni
             Text("النطق بالعربية: ${word.arabicPronunciation}")
             Text("المعنى: ${word.primaryMeaning}")
             word.additionalMeanings.forEach { Text("• $it") }
-            Button(onClick = { speak(word.original) }, enabled = ttsReady) { Text("🔊 استمع للنطق") }
+            Button(onClick = { speak(word.original, 1.0f) }, enabled = ttsReady) { Text("🔊 استمع للنطق") }
+            PronunciationPractice(
+                word = word,
+                languageTag = language.speechLocaleTag,
+                controller = speechController,
+                ttsReady = ttsReady,
+                speak = speak
+            )
             Text("ملاحظة ثقافية: ${word.culturalNote}")
             Text("خطأ شائع: ${word.commonArabicSpeakerMistake}")
             word.examples.forEachIndexed { index, example ->
@@ -667,27 +696,6 @@ private fun WordScreen(wordId: String, words: List<WordEntry>, onBack: () -> Uni
             if (word.needsReview) Text("⚠️ هذه المادة تحتاج مراجعة لغوية.", color = MaterialTheme.colorScheme.error)
         }
         TextButton(onClick = onBack) { Text("رجوع") }
-    }
-}
-
-@Composable
-private fun ReviewScreen(dueWordIds: List<String>, words: List<WordEntry>, onWord: (String) -> Unit) {
-    Page("مراجعة الكلمات") {
-        val dueItems = dueWordIds.mapNotNull { id -> words.firstOrNull { it.id == id } }
-        Text("الكلمات المستحقة اليوم: ${dueItems.size}")
-        dueItems.forEach { word ->
-            TextButton(onClick = { onWord(word.id) }) {
-                Text("${word.original} — ${word.primaryMeaning}")
-            }
-        }
-        val reviewItems = words.filter { it.needsReview }
-        Text("مواد معلّمة للمراجعة اللغوية: ${reviewItems.size}")
-        reviewItems.forEach { word ->
-            TextButton(onClick = { onWord(word.id) }) {
-                Text("${word.original} — ${word.primaryMeaning} ⚠")
-            }
-        }
-        if (dueItems.isEmpty()) Text("لا توجد كلمات مستحقة الآن. أكمل درساً لتكوين جدول مراجعة شخصي.")
     }
 }
 
@@ -975,7 +983,7 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun ForeignText(value: String, style: androidx.compose.ui.text.TextStyle) {
+internal fun ForeignText(value: String, style: androidx.compose.ui.text.TextStyle) {
     androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Text(value, style = style, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Start)
     }

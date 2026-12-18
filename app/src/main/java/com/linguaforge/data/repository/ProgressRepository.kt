@@ -26,6 +26,9 @@ class ProgressRepository(private val dao: LinguaForgeDao) {
     fun observeDueWords(languageCode: String, today: LocalDate): Flow<List<WordProgressEntity>> =
         dao.observeDueWords(languageCode, today.toEpochDay())
 
+    suspend fun allWordProgress(languageCode: String): List<WordProgressEntity> =
+        dao.getAllWordProgress(languageCode)
+
     fun observeDailyActivity(languageCode: String, startDate: LocalDate): Flow<List<DailyActivityEntity>> =
         dao.observeDailyActivity(languageCode, startDate.toEpochDay())
 

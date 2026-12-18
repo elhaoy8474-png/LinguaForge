@@ -26,6 +26,19 @@ interface LinguaForgeDao {
     suspend fun getWordProgress(wordId: String): WordProgressEntity?
 
     /**
+     * Every progress row for one language, for building a review session: the queue
+     * needs both what is due and what has never been answered.
+     */
+    @Query(
+        """
+        SELECT p.* FROM word_progress p
+        INNER JOIN word_content c ON c.id = p.wordId
+        WHERE c.languageCode = :languageCode
+        """
+    )
+    suspend fun getAllWordProgress(languageCode: String): List<WordProgressEntity>
+
+    /**
      * Due reviews for one language only. word_progress has no language column, so the
      * language comes from the word content the progress row points at.
      */

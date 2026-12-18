@@ -45,6 +45,32 @@ Last updated: 2026-12-17
 - 5 dialogue scenarios: café, airport, hotel, restaurant, shopping.
 - 4 entries are flagged `needsReview: true` for linguistic/context review.
 
+## Conversation translator and frequency phrase packs
+
+Branch: `feature/linguaforge-translate`. Both features are additive: no existing screen, lesson, review rule or stored progress was changed.
+
+| Area | Status | Evidence / notes |
+|---|---|---|
+| Conversation translator screen | 🟡 Source implemented; device testing pending | `ui/translate/ConversationTranslatorScreen.kt` + `ConversationTranslatorViewModel` |
+| On-device translation | 🟡 Source implemented; model download untested | `com.google.mlkit:translate:17.0.3`, verified to resolve on Google Maven; no API key, no server |
+| Two-sided turns with voice | 🟡 Source implemented; device testing pending | Platform recogniser per side language, dedicated TextToSpeech instance for the answer |
+| Manual text fallback | 🟡 Source implemented | Text field under the talk buttons, because recognition needs Google services and a network |
+| Korean frequency pack | ✅ Authored and covered by tests | 112 entries in 9 categories |
+| Russian frequency pack | ✅ Authored and covered by tests | 70 entries in 7 categories, chosen to avoid duplicating the A0 lessons |
+| Phrase pack tests | ✅ Passed locally | 19 tests: ids unique, categories exist, script is really Hangul/Cyrillic, hints are Arabic, romanization is Latin |
+
+### What the phrase packs contain
+- Korean: greetings, politeness, numbers (Sino-Korean and native), time and dates, directions and transport, restaurant, shopping, hotel, drama/daily phrases.
+- Russian: numbers, time, hotel, restaurant extras, city transport, emergencies, everyday/drama phrases.
+- Every entry carries script, romanization, an Arabic pronunciation hint, the Arabic meaning, and (where useful) one example sentence with its own Arabic meaning and hint.
+- Numbers are deliberately left without example sentences: they are counting words, and a fabricated sentence would add risk without adding use.
+
+### Honest limitations
+- ML Kit downloads a translation model per language on first use. It reports progress as a spinner, not a percentage: the API exposes no percentage. After the first download the pair works offline; with no model and no network the screen says so instead of failing silently.
+- On-device translation is good for travel sentences and weak for idioms and dialect. The screen shows the source text next to the translation so a wrong word is visible, not hidden.
+- Speech recognition needs a recogniser on the device (Google app) and usually a network; the text field exists for exactly that case.
+- Nothing here has run on a phone. The TTS voice, microphone permission flow and model download all need a device pass.
+
 ## CI / build
 - Workflow: `.github/workflows/android.yml`; it now uploads the debug APK and unit-test reports when successful.
 - Run #9 initially failed during Android SDK setup because the action requested the removed `tools` package; workflow corrected to install only `platform-tools`.
@@ -84,3 +110,16 @@ Last updated: 2026-12-17
 - ⬜ Not implemented.
 
 Never promote 🟡 to ✅ without actual test/build/device evidence.
+
+## Branch feature/linguaforge-core — review loop, pronunciation, recording fix
+
+Status: source implemented on this branch; CI on the branch is the evidence, device testing still pending.
+
+| Change | What it does | Verified by |
+|---|---|---|
+| Voice recording fix | One reusable `SpeechRecognitionController` session: recogniser created once on the main thread and destroyed after a failure, `Listening`/`Heard`/`Failed` states so the button is never silent, a 15 s watchdog because a recogniser that never calls back used to leave a dead button, every `SpeechRecognizer` error code mapped to an Arabic explanation, microphone hardware and permission checked before start. The permission path now distinguishes "ask again" from "denied for good" and offers app settings instead of failing silently. | Unit-testable logic is pure; the controller needs a device |
+| Real review session | `ReviewSessionEngine` + `ReviewQueueBuilder`: prompts with the foreign word and asks for the meaning, or prompts with the meaning and asks the learner to type the foreign word, reveals, and takes a self-grade (لم أتذكر / صعب / جيد / سهل) that maps to SM-2 quality 1/3/4/5. The queue is built from what is actually due, then filled with never-reviewed words, so the screen is never empty. Every grade is written through `recordWordAnswer`, so the schedule finally moves from real answers. Each grade button shows the interval it will produce. | `ReviewSessionEngineTest`, `ReviewQueueBuilderTest` |
+| Pronunciation help | Word at normal and 0.6× speed, IPA plus the Arabic phonetic hint, record and get a verdict from `PronunciationCoach`: close ≥ 85 %, near ≥ 60 %, otherwise off. The verdict compares the recognised text to the target word (word by word for phrases, `ё`/`е` and punctuation normalised) and says plainly what it cannot judge: vowel quality, stress, and any word the recogniser hears as the target. | `PronunciationCoachTest` |
+| TTS | `speak(text, rate)` for slow playback without changing the saved setting; the utterance id is now unique (it was a constant string, because `\u0024` escaped the `$`). | Build only |
+
+Not verified without a device: microphone permission prompts, recogniser behaviour on the target phone, slow TTS, and the review session's feel.

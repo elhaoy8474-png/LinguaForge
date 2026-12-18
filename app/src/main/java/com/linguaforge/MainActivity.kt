@@ -16,7 +16,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (::appContainer.isInitialized) {
-            appContainer.speechRecognitionController.stop()
+            appContainer.speechRecognitionController.release()
+            appContainer.conversationSpeaker.shutdown()
+            appContainer.conversationTranslationEngine.close()
             appContainer.textToSpeechController.shutdown()
         }
         super.onDestroy()
