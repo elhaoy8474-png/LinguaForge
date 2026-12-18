@@ -491,6 +491,11 @@ private fun LessonScreen(
     }
 
     val exerciseType = ExerciseType.entries[index % ExerciseType.entries.size]
+    val choices = remember(language.languageCode, word.id) {
+        (listOf(word) + language.distractors(word, 3)).shuffled()
+    }
+    val sentenceTokens = remember(word.id) { word.examples.first().original.trim().split(Regex("\\s+")) }
+    val scrambledTokens = remember(word.id) { sentenceTokens.reversed() }
 
     fun clearAnswerState() {
         selectedAnswer = ""
