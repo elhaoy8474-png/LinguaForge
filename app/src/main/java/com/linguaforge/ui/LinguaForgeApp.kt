@@ -134,6 +134,7 @@ fun LinguaForgeApp(container: AppContainer) {
     // bundled seed content while the database write lands.
     val vocabulary = storedWords.filter { it.languageCode == activeLanguage.languageCode }
         .ifEmpty { activeLanguage.words }
+    val translationModels by container.offlineModelManager.models.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
@@ -340,7 +341,10 @@ fun LinguaForgeApp(container: AppContainer) {
                         },
                         onDailyGoal = { scope.launch { container.settingsRepository.setDailyGoal(it) } },
                         volumeBoost = settings.volumeBoost,
-                        onVolumeBoost = { scope.launch { container.settingsRepository.setVolumeBoost(it) } }
+                        onVolumeBoost = { scope.launch { container.settingsRepository.setVolumeBoost(it) } },
+                        translationModels = translationModels,
+                        onDownloadModel = { container.offlineModelManager.download(it) },
+                        onDeleteModel = { container.offlineModelManager.delete(it) }
                     )
                 }
                 composable(Routes.TRANSLATOR) {
@@ -924,7 +928,10 @@ private fun SettingsScreen(
     onSpeechRate: (Float) -> Unit,
     onDailyGoal: (Int) -> Unit,
     volumeBoost: Float,
-    onVolumeBoost: (Float) -> Unit
+    onVolumeBoost: (Float) -> Unit,
+    translationModels: List<com.linguaforge.core.translate.TranslationModelInfo>,
+    onDownloadModel: (String) -> Unit,
+    onDeleteModel: (String) -> Unit
 ) {
     var reminderTimeInput by rememberSaveable { mutableStateOf(reminderTime) }
     var notificationMessage by rememberSaveable { mutableStateOf("") }
@@ -958,6 +965,49 @@ private fun SettingsScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(5, 10, 15, 20).forEach { goal ->
                 TextButton(onClick = { onDailyGoal(goal) }) { Text("$goal") }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Text("الترجمة بدون إنترنت", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "نموذج كل لغة يُحمَّل مرة واحدة بحجم عشرات الميغابايت. بعد تثبيته تعمل الترجمة بالكامل بدون شبكة، ويمكنك حذفه لتوفير المساحة.",
+            style = MaterialTheme.typography.bodySmall
+        )
+        Text(
+            "المثبّتة الآن: ${translationModels.count { it.status == com.linguaforge.core.translate.ModelStatus.INSTALLED }} من ${translationModels.size}",
+            style = MaterialTheme.typography.bodySmall
+        )
+        translationModels.forEach { model ->
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(model.displayNameArabic, style = MaterialTheme.typography.bodyLarge)
+                    when (model.status) {
+                        com.linguaforge.core.translate.ModelStatus.INSTALLED ->
+                            Text(
+                                "مثبّت" + (model.sizeLabel?.let { " · $it" } ?: ""),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                        com.linguaforge.core.translate.ModelStatus.DOWNLOADING -> {
+                            Text("جارٍ التنزيل… التقدم غير متاح من المحرك، قد يستغرق دقائق", style = MaterialTheme.typography.labelSmall)
+                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                        }
+                        com.linguaforge.core.translate.ModelStatus.FAILED ->
+                            Text("فشل التنزيل — تحقق من الاتصال", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                        else ->
+                            Text("غير مثبّت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+                when (model.status) {
+                    com.linguaforge.core.translate.ModelStatus.INSTALLED ->
+                        TextButton(onClick = { onDeleteModel(model.code) }) { Text("حذف") }
+                    com.linguaforge.core.translate.ModelStatus.DOWNLOADING -> Unit
+                    else ->
+                        TextButton(onClick = { onDownloadModel(model.code) }) { Text("تنزيل") }
+                }
             }
         }
         Text("التذكير اليومي")

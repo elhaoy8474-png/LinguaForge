@@ -108,6 +108,8 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
         }
 
         ModelStatusRow(state.myLanguage, state.modelState(state.myLanguage.code))
+
+        OfflineMicNote(visible = !state.micOfflineCapable)
         ModelStatusRow(state.theirLanguage, state.modelState(state.theirLanguage.code))
 
         state.statusMessage?.let { message ->
@@ -248,6 +250,17 @@ private fun ModelStatusRow(language: TranslationLanguage, state: LanguageModelSt
             LanguageModelState.IDLE -> Text("لم يُحمّل بعد", style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+@Composable
+private fun OfflineMicNote(visible: Boolean) {
+    if (!visible) return
+    Text(
+        "الميكروفون على هذا الجهاز يستخدم خدمة التعرف في النظام ويحتاج إنترنت. " +
+            "الترجمة نفسها تعمل بدون نت بعد تثبيت النموذج، ويمكنك الكتابة بدل الكلام.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
 }
 
 @Composable

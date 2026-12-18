@@ -43,7 +43,9 @@ data class ConversationTranslatorUiState(
     val translating: ConversationSide? = null,
     val manualInput: String = "",
     val statusMessage: String? = null,
-    val statusIsError: Boolean = false
+    val statusIsError: Boolean = false,
+    /** False when this device has no on-device recogniser, so the mic needs a network. */
+    val micOfflineCapable: Boolean = true
 ) {
     fun modelState(code: String): LanguageModelState = modelStates[code] ?: LanguageModelState.IDLE
 
@@ -59,7 +61,9 @@ class ConversationTranslatorViewModel(
     private val recognizer: SpeechRecognitionController
 ) : ViewModel() {
 
-    private val mutableState = MutableStateFlow(ConversationTranslatorUiState())
+    private val mutableState = MutableStateFlow(
+        ConversationTranslatorUiState(micOfflineCapable = recognizer.recognizesOffline)
+    )
     val state: StateFlow<ConversationTranslatorUiState> = mutableState.asStateFlow()
 
     private var nextTurnId = 0L
@@ -251,7 +255,7 @@ class ConversationTranslatorViewModel(
         TranslationFailure.MODEL_NOT_AVAILABLE ->
             "نموذج الترجمة غير محمّل. يحتاج إنترنت مرة واحدة لتحميله، وبعدها يعمل بدون نت."
         TranslationFailure.NETWORK ->
-            "تعذر تحميل نموذج اللغة: لا يوجد اتصال بالإنترنت. اتصل بالشبكة وحاول مرة أخرى."
+            "تعذر تحميل نموذج اللغة: لا يوجد اتصال بالإنترنت. اتصل بالشبكة مرة واحدة لتحميل النموذج، وبعدها تعمل الترجمة بدون نت."
         TranslationFailure.EMPTY -> "لم يصل نص للترجمة. حاول مرة أخرى."
         TranslationFailure.UNKNOWN -> "تعذرت الترجمة. حاول مرة أخرى."
     }

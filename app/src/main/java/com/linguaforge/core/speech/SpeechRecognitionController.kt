@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -64,6 +65,16 @@ sealed interface SpeechInputState {
 class SpeechRecognitionController(context: Context) {
     private val appContext = context.applicationContext
     private val mainHandler = Handler(Looper.getMainLooper())
+    /**
+     * Android 13+ can run recognition entirely on the device. Where it is available the
+     * recogniser is created on-device and prefers offline; where it is not, recognition
+     * goes through the system service, which on most phones needs a network connection.
+     * [recognizesOffline] lets the UI say that plainly instead of failing silently.
+     */
+    val recognizesOffline: Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }.getOrDefault(false)
+
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
     private var localeTag: String = LanguageCatalog.default.speechLocaleTag
@@ -177,9 +188,7 @@ class SpeechRecognitionController(context: Context) {
         }
 
         cancel()
-        val active = recognizer ?: SpeechRecognizer
-            .createSpeechRecognizer(appContext)
-            .also { recognizer = it }
+        val active = recognizer ?: newRecognizer().also { recognizer = it }
         active.setRecognitionListener(listener)
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
@@ -189,6 +198,7 @@ class SpeechRecognitionController(context: Context) {
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, recognizesOffline)
         }
 
         listening = true
@@ -239,6 +249,14 @@ class SpeechRecognitionController(context: Context) {
         listening = false
         mainHandler.removeCallbacks(watchdog)
     }
+
+    private fun newRecognizer(): SpeechRecognizer =
+        if (recognizesOffline) {
+            runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext) }
+                .getOrElse { SpeechRecognizer.createSpeechRecognizer(appContext) }
+        } else {
+            SpeechRecognizer.createSpeechRecognizer(appContext)
+        }
 
     private fun destroyRecognizer() {
         runCatching { recognizer?.destroy() }

@@ -3,6 +3,7 @@ package com.linguaforge
 import android.content.Context
 import com.linguaforge.core.learning.LearningViewModelFactory
 import com.linguaforge.core.speech.TextToSpeechController
+import com.linguaforge.core.translate.OfflineModelManager
 import com.linguaforge.core.speech.SpeechRecognitionController
 import com.linguaforge.core.translate.ConversationSpeaker
 import com.linguaforge.core.translate.ConversationTranslationEngine
@@ -21,6 +22,7 @@ class AppContainer(context: Context) {
     val settingsRepository = UserSettingsRepository(context)
     val textToSpeechController = TextToSpeechController(context)
     val speechRecognitionController = SpeechRecognitionController(context)
+    val offlineModelManager = OfflineModelManager(context)
 
     /** Conversation translator: on-device translation plus its own voice. */
     val conversationTranslationEngine = ConversationTranslationEngine()
