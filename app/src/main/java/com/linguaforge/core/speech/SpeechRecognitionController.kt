@@ -27,7 +27,15 @@ class SpeechRecognitionController(context: Context) {
         localeTag = LanguageCatalog.resolve(languageCode).speechLocaleTag
     }
 
-    fun start(onResult: (SpeechInputResult) -> Unit): Boolean {
+    fun start(onResult: (SpeechInputResult) -> Unit): Boolean =
+        startForLanguage(localeTag, onResult)
+
+    /**
+     * Listens in an explicit language, for the conversation translator where the
+     * spoken language changes with the speaker instead of following the learning
+     * track. [languageTag] is a BCP-47 tag such as "ko-KR".
+     */
+    fun startForLanguage(languageTag: String, onResult: (SpeechInputResult) -> Unit): Boolean {
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
             onResult(SpeechInputResult.RecognitionUnavailable)
             return false
@@ -70,8 +78,8 @@ class SpeechRecognitionController(context: Context) {
 
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, localeTag)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, localeTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
         }
