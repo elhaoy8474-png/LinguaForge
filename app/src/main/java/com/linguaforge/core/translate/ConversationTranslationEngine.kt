@@ -3,6 +3,8 @@ package com.linguaforge.core.translate
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.common.model.DownloadConditions
+import com.google.mlkit.common.model.RemoteModelManager
+import com.google.mlkit.nl.translate.TranslateRemoteModel
 import com.google.mlkit.nl.translate.Translation
 import com.google.mlkit.nl.translate.Translator
 import com.google.mlkit.nl.translate.TranslatorOptions
@@ -58,17 +60,36 @@ class ConversationTranslationEngine {
      * Downloads whatever models this pair needs and reports when they are usable.
      * Safe to call repeatedly; ML Kit skips the download when the model is there.
      */
+    /**
+     * Checks whether both languages are already installed on the device.
+     *
+     * It deliberately does NOT download: model downloads are the learner's explicit choice
+     * in Settings, never a side effect of opening a screen.
+     */
     suspend fun prepare(sourceCode: String, targetCode: String): TranslationResult {
         if (sourceCode == targetCode) return TranslationResult.Success("")
-        val client = clientFor(sourceCode, targetCode)
         return try {
-            client.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()
-            TranslationResult.Success("")
+            if (isModelInstalled(sourceCode) && isModelInstalled(targetCode)) {
+                TranslationResult.Success("")
+            } else {
+                TranslationResult.Failure(
+                    TranslationFailure.MODEL_NOT_AVAILABLE,
+                    "translation model not installed"
+                )
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
             TranslationResult.Failure(classify(error), error.message)
         }
+    }
+
+    suspend fun isModelInstalled(code: String): Boolean = try {
+        RemoteModelManager.getInstance()
+            .isModelDownloaded(TranslateRemoteModel.Builder(code).build())
+            .await()
+    } catch (t: Throwable) {
+        false
     }
 
     suspend fun translate(text: String, sourceCode: String, targetCode: String): TranslationResult {

@@ -203,6 +203,7 @@ fun LinguaForgeApp(container: AppContainer) {
                         onChallenge = { nav.navigate(Routes.CHALLENGE) },
                         onTranslate = { nav.navigate(Routes.TRANSLATOR) },
                         onPhrasebook = { nav.navigate(Routes.PHRASEBOOK) },
+                        onAlphabet = { nav.navigate(Routes.ALPHABET) },
                         language = activeLanguage,
                         streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         xp = languageStats?.xp ?: 0,
@@ -390,7 +391,7 @@ internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, onTranslate: () -> Unit, onPhrasebook: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
+private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, onTranslate: () -> Unit, onPhrasebook: () -> Unit, onAlphabet: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
     Page("LinguaForge") {
         Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -416,6 +417,7 @@ private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: ()
         }
         Spacer(Modifier.height(12.dp))
         ActionCard("📖", "الوحدات والدروس", "ابدأ من التحيات والتعارف", onStart)
+        ActionCard("🔤", "الحروف والأرقام", "هانغول وكيريلية وأرقام كل لغة — لكل حرف ورقه زر نطق", onAlphabet)
         ActionCard("🔁", "جلسة المراجعة", "اسألك، وتقيّم نفسك، والجدول بيتحرك", onReview)
         ActionCard("🎯", "التحدي اليومي", "خمسة أسئلة من محتوى ${language.displayNameArabic}", onChallenge)
         ActionCard("🗣", "المترجم الحواري", "تحدث مع أي شخص بلغتين — كتابة وصوت", onTranslate)

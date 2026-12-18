@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
+import android.speech.RecognitionSupport
+import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import com.linguaforge.core.content.LanguageCatalog
@@ -74,6 +76,26 @@ class SpeechRecognitionController(context: Context) {
     val recognizesOffline: Boolean =
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }.getOrDefault(false)
+
+    /**
+     * What this device can actually do for speech, as reported by the platform.
+     * The UI shows it so "the mic needs internet" is a visible fact, not a guess.
+     */
+    data class OnDeviceReport(
+        val available: Boolean = false,
+        val checked: Boolean = false,
+        val error: String? = null,
+        val installed: List<String> = emptyList(),
+        val pending: List<String> = emptyList(),
+        val supported: List<String> = emptyList(),
+        val perLanguage: Map<String, String> = emptyMap()
+    )
+
+    private val _onDeviceReport = MutableStateFlow(
+        OnDeviceReport(available = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }.getOrDefault(false))
+    )
+    val onDeviceReport: StateFlow<OnDeviceReport> = _onDeviceReport.asStateFlow()
 
     private var recognizer: SpeechRecognizer? = null
     private var listening = false
@@ -249,6 +271,87 @@ class SpeechRecognitionController(context: Context) {
         listening = false
         mainHandler.removeCallbacks(watchdog)
     }
+
+    /**
+     * Asks the platform which languages it can recognise on the device itself.
+     * Android 13+ only; older versions report "not available" because the API does not exist.
+     */
+    fun refreshOnDeviceReport(localeTags: List<String>) {
+        val available = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }.getOrDefault(false)
+        if (!available) {
+            _onDeviceReport.value = OnDeviceReport(available = false, checked = true)
+            return
+        }
+        mainHandler.post {
+            val probe = runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext) }.getOrNull()
+            if (probe == null) {
+                _onDeviceReport.value = OnDeviceReport(available = false, checked = true, error = "تعذر إنشاء محرك التعرف على الجهاز")
+                return@post
+            }
+            val remaining = localeTags.distinct().toMutableList()
+            val installed = mutableSetOf<String>()
+            val pending = mutableSetOf<String>()
+            val supported = mutableSetOf<String>()
+            val perLanguage = mutableMapOf<String, String>()
+            var failures = 0
+            val finish = {
+                runCatching { probe.destroy() }
+                _onDeviceReport.value = OnDeviceReport(
+                    available = true,
+                    checked = true,
+                    installed = installed.sorted(),
+                    pending = pending.sorted(),
+                    supported = supported.sorted(),
+                    perLanguage = perLanguage.toMap(),
+                    error = if (failures == remaining.size && remaining.isNotEmpty()) "لم يجب محرك الجهاز عن أي لغة" else null
+                )
+            }
+            if (remaining.isEmpty()) {
+                finish()
+                return@post
+            }
+            remaining.forEach { tag ->
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, tag)
+                    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                }
+                runCatching {
+                    probe.checkRecognitionSupport(intent, mainExecutor, object : RecognitionSupportCallback {
+                        override fun onSupportResult(recognitionSupport: RecognitionSupport) {
+                            installed += recognitionSupport.installedOnDeviceLanguages
+                            pending += recognitionSupport.pendingOnDeviceLanguages
+                            supported += recognitionSupport.supportedOnDeviceLanguages
+                            perLanguage[tag] = when {
+                                recognitionSupport.installedOnDeviceLanguages.contains(tag) -> "مثبتة على الجهاز"
+                                recognitionSupport.pendingOnDeviceLanguages.contains(tag) -> "قيد التنزيل"
+                                recognitionSupport.supportedOnDeviceLanguages.contains(tag) -> "مدعومة وغير مثبتة"
+                                else -> "غير مدعومة على الجهاز"
+                            }
+                            remaining.remove(tag)
+                            if (remaining.isEmpty()) finish()
+                        }
+
+                        override fun onError(error: Int) {
+                            failures += 1
+                            perLanguage[tag] = "تعذر السؤال (رمز $error)"
+                            remaining.remove(tag)
+                            if (remaining.isEmpty()) finish()
+                        }
+                    })
+                }.onFailure {
+                    failures += 1
+                    perLanguage[tag] = "الواجهة غير متاحة"
+                    remaining.remove(tag)
+                    if (remaining.isEmpty()) finish()
+                }
+            }
+        }
+    }
+
+    private val mainExecutor: java.util.concurrent.Executor
+        get() = java.util.concurrent.Executor { command -> mainHandler.post(command) }
 
     private fun newRecognizer(): SpeechRecognizer =
         if (recognizesOffline) {

@@ -45,7 +45,10 @@ data class ConversationTranslatorUiState(
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
     /** False when this device has no on-device recogniser, so the mic needs a network. */
-    val micOfflineCapable: Boolean = true
+    val micOfflineCapable: Boolean = true,
+    /** What the platform reports about on-device recognition, for the visible diagnostic. */
+    val onDevice: SpeechRecognitionController.OnDeviceReport =
+        SpeechRecognitionController.OnDeviceReport()
 ) {
     fun modelState(code: String): LanguageModelState = modelStates[code] ?: LanguageModelState.IDLE
 
@@ -62,8 +65,27 @@ class ConversationTranslatorViewModel(
 ) : ViewModel() {
 
     private val mutableState = MutableStateFlow(
-        ConversationTranslatorUiState(micOfflineCapable = recognizer.recognizesOffline)
+        ConversationTranslatorUiState(
+            micOfflineCapable = recognizer.recognizesOffline,
+            onDevice = recognizer.onDeviceReport.value
+        )
     )
+
+    init {
+        viewModelScope.launch {
+            recognizer.onDeviceReport.collect { report ->
+                mutableState.update { it.copy(onDevice = report) }
+            }
+        }
+        recognizer.refreshOnDeviceReport(
+            listOf(
+                mutableState.value.myLanguage.speechLocale,
+                mutableState.value.theirLanguage.speechLocale,
+                "ar",
+                "en-US"
+            )
+        )
+    }
     val state: StateFlow<ConversationTranslatorUiState> = mutableState.asStateFlow()
 
     private var nextTurnId = 0L
@@ -253,7 +275,7 @@ class ConversationTranslatorViewModel(
 
     private fun messageFor(reason: TranslationFailure): String = when (reason) {
         TranslationFailure.MODEL_NOT_AVAILABLE ->
-            "نموذج الترجمة غير محمّل. يحتاج إنترنت مرة واحدة لتحميله، وبعدها يعمل بدون نت."
+            "نموذج الترجمة غير مثبّت لهاتين اللغتين. افتح الإعدادات ← الترجمة بدون إنترنت واضغط تنزيل. لا يُحمَّل أي نموذج تلقائياً."
         TranslationFailure.NETWORK ->
             "تعذر تحميل نموذج اللغة: لا يوجد اتصال بالإنترنت. اتصل بالشبكة مرة واحدة لتحميل النموذج، وبعدها تعمل الترجمة بدون نت."
         TranslationFailure.EMPTY -> "لم يصل نص للترجمة. حاول مرة أخرى."

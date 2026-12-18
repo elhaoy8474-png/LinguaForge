@@ -31,6 +31,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.linguaforge.R
 import com.linguaforge.core.content.AlphabetEntry
+import com.linguaforge.core.content.frequency.FrequencyContent
+import com.linguaforge.core.content.frequency.FrequencyPhrase
 import com.linguaforge.core.content.LanguageContent
 
 /**
@@ -82,7 +84,65 @@ fun AlphabetScreen(
         items(language.alphabet) { entry ->
             AlphabetRow(entry = entry, ttsReady = ttsReady, speak = speak)
         }
+        val numbers = FrequencyContent.byLanguage(language.languageCode)
+            ?.categories?.filter { it.titleArabic.contains("الأرقام") }
+            ?.flatMap { category ->
+                FrequencyContent.phrasesFor(language.languageCode, category.id)
+            }
+            .orEmpty()
+        if (numbers.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(top = 18.dp)) {
+                    Text("الأرقام", style = MaterialTheme.typography.titleLarge)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "كل رقم مكتوب بلغة المسار مع نطقه بالعربية. اضغط 🔊 لتسمعه.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            items(numbers) { phrase ->
+                NumberRow(phrase = phrase, ttsReady = ttsReady, speak = speak)
+            }
+        }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun NumberRow(phrase: FrequencyPhrase, ttsReady: Boolean, speak: (String) -> Boolean) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.large)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(phrase.arabicMeaning, style = MaterialTheme.typography.bodyMedium)
+            Text(phrase.arabicPronunciation, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                .clickable(enabled = ttsReady) { speak(phrase.script) },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painterResource(R.drawable.ic_speaker),
+                contentDescription = "تشغيل",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+        }
+        Spacer(Modifier.size(10.dp))
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Text(phrase.script, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = TargetFontFamily))
+        }
     }
 }
 

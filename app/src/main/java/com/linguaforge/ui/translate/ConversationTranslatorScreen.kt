@@ -110,6 +110,8 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
         ModelStatusRow(state.myLanguage, state.modelState(state.myLanguage.code))
 
         OfflineMicNote(visible = !state.micOfflineCapable)
+        Spacer(Modifier.height(6.dp))
+        MicDiagnosticCard(report = state.onDevice)
         ModelStatusRow(state.theirLanguage, state.modelState(state.theirLanguage.code))
 
         state.statusMessage?.let { message ->
@@ -248,6 +250,49 @@ private fun ModelStatusRow(language: TranslationLanguage, state: LanguageModelSt
                 color = MaterialTheme.colorScheme.error
             )
             LanguageModelState.IDLE -> Text("لم يُحمّل بعد", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun MicDiagnosticCard(report: com.linguaforge.core.speech.SpeechRecognitionController.OnDeviceReport) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Text("تشخيص الميكروفون على هذا الجهاز", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                if (report.available) "التعرف على الكلام على الجهاز: متاح"
+                else "التعرف على الكلام على الجهاز: غير متاح — الميكروفون يحتاج اتصالاً بالإنترنت",
+                style = MaterialTheme.typography.bodySmall,
+                color = if (report.available) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+            )
+            if (!report.checked) {
+                Text("جارٍ سؤال محرك الجهاز…", style = MaterialTheme.typography.bodySmall)
+            }
+            report.error?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            report.perLanguage.forEach { (tag, status) ->
+                Text("• $tag: $status", style = MaterialTheme.typography.bodySmall)
+            }
+            if (report.installed.isNotEmpty()) {
+                Text(
+                    "مثبتة على الجهاز: ${report.installed.joinToString("، ")}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.secondary
+                )
+            }
+            if (report.pending.isNotEmpty()) {
+                Text(
+                    "قيد التنزيل: ${report.pending.joinToString("، ")}",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            Text(
+                "هذه القراءة تأتي من نظام أندرويد نفسه، لا من التطبيق.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
