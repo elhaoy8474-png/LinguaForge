@@ -33,6 +33,10 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
     private var enhancer: LoudnessEnhancer? = null
     private val pendingFiles = mutableMapOf<String, File>()
 
+    private companion object {
+        const val HINT_PREFIX = "hint-"
+    }
+
     private var selectedLocale: Locale = Locale.forLanguageTag(LanguageCatalog.default.speechLocaleTag)
     private var speechRate: Float = 1.0f
 
@@ -44,11 +48,20 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
         engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) = Unit
             override fun onDone(utteranceId: String?) {
+                if (utteranceId?.startsWith(HINT_PREFIX) == true) {
+                    // An Arabic hint was spoken on the same engine; put the track's voice back.
+                    applyLanguage()
+                    return
+                }
                 val file = utteranceId?.let { pendingFiles.remove(it) } ?: return
                 playSynthesised(file)
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
+                if (utteranceId?.startsWith(HINT_PREFIX) == true) {
+                    applyLanguage()
+                    return
+                }
                 utteranceId?.let { pendingFiles.remove(it)?.delete() }
             }
         })
@@ -185,6 +198,29 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
                 val utteranceId = "linguaforge-" + System.nanoTime()
                 engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.SUCCESS
             }
+        }.getOrDefault(false)
+    }
+
+    /**
+     * Speaks [text] in another language on the same engine, used for the Arabic
+     * pronunciation hint while the learning track is Korean or Russian. The track's own
+     * voice is restored as soon as the hint finishes, so the next word is not read with
+     * the Arabic voice.
+     */
+    fun speakIn(localeTag: String, text: String): Boolean {
+        if (mutableStatus.value != TtsStatus.Ready || text.isBlank()) return false
+        return runCatching {
+            val hintLocale = Locale.forLanguageTag(localeTag)
+            val availability = engine.isLanguageAvailable(hintLocale)
+            if (availability == TextToSpeech.LANG_MISSING_DATA ||
+                availability == TextToSpeech.LANG_NOT_SUPPORTED
+            ) {
+                return false
+            }
+            engine.setSpeechRate(speechRate)
+            if (engine.setLanguage(hintLocale) == TextToSpeech.LANG_MISSING_DATA) return false
+            val id = HINT_PREFIX + System.nanoTime()
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS
         }.getOrDefault(false)
     }
 

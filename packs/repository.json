@@ -1,0 +1,13 @@
+{
+  "manifestVersion": 1,
+  "name": "LinguaForge Packs",
+  "packs": [
+    {
+      "id": "ko-restaurant",
+      "name": "الكورية في المطعم",
+      "url": "https://raw.githubusercontent.com/elhaoy8474-png/LinguaForge/main/packs/ko-restaurant.json",
+      "version": "1.0.0",
+      "language": "ko"
+    }
+  ]
+}

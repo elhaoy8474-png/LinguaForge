@@ -20,6 +20,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Icon
@@ -66,6 +67,9 @@ import com.linguaforge.ui.theme.LinguaForgeTheme
 import com.linguaforge.ui.frequency.FrequencyPhrasebookScreen
 import com.linguaforge.ui.translate.ConversationTranslatorScreen
 import com.linguaforge.ui.alphabet.AlphabetScreen
+import com.linguaforge.ui.packs.ExtensionsScreen
+import com.linguaforge.core.content.EarDrills
+import com.linguaforge.core.packs.PackContent
 import com.linguaforge.core.content.ExerciseType
 import com.linguaforge.core.content.ExampleSentence
 import com.linguaforge.core.content.PartOfSpeech
@@ -95,11 +99,16 @@ private object Routes {
     const val CHALLENGE = "challenge"
     const val STATS = "stats"
     const val ALPHABET = "alphabet"
+    const val STAGE_SPEAK = "stage-speak"
+    const val STAGE_EARS = "stage-ears"
+    const val PACKS = "packs"
+    const val PACK_LESSON = "packlesson/{packId}/{lessonId}"
     const val TRANSLATOR = "translator"
     const val PHRASEBOOK = "phrasebook"
     const val SETTINGS = "settings"
     fun lesson(id: String) = "lesson/$id"
     fun word(id: String) = "word/$id"
+    fun packLesson(packId: String, lessonId: String) = "packlesson/$packId/$lessonId"
 }
 
 @Composable
@@ -137,6 +146,7 @@ fun LinguaForgeApp(container: AppContainer) {
     val vocabulary = storedWords.filter { it.languageCode == activeLanguage.languageCode }
         .ifEmpty { activeLanguage.words }
     val translationModels by container.offlineModelManager.models.collectAsState()
+    val packState by container.packManager.state.collectAsState()
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val backStack by nav.currentBackStackEntryAsState()
@@ -198,12 +208,15 @@ fun LinguaForgeApp(container: AppContainer) {
                 composable(Routes.HOME) {
                     HomeScreen(
                         onStart = { nav.navigate(Routes.UNITS) },
+                        onSpeakStage = { nav.navigate(Routes.STAGE_SPEAK) },
+                        onEarStage = { nav.navigate(Routes.STAGE_EARS) },
                         onLanguage = { nav.navigate(Routes.LANGUAGE) },
                         onReview = { nav.navigate(Routes.REVIEW) },
                         onChallenge = { nav.navigate(Routes.CHALLENGE) },
                         onTranslate = { nav.navigate(Routes.TRANSLATOR) },
                         onPhrasebook = { nav.navigate(Routes.PHRASEBOOK) },
                         onAlphabet = { nav.navigate(Routes.ALPHABET) },
+                        onPacks = { nav.navigate(Routes.PACKS) },
                         language = activeLanguage,
                         streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         xp = languageStats?.xp ?: 0,
@@ -225,8 +238,50 @@ fun LinguaForgeApp(container: AppContainer) {
                         language = activeLanguage,
                         onLesson = { nav.navigate(Routes.lesson(it)) },
                         speak = { container.textToSpeechController.speak(it) },
-                        ttsReady = ttsStatus == TtsStatus.Ready
+                        ttsReady = ttsStatus == TtsStatus.Ready,
+                        packs = container.packManager.enabledContents(),
+                        onPackLesson = { packId, lessonId -> nav.navigate(Routes.packLesson(packId, lessonId)) }
                     )
+                }
+                composable(Routes.PACKS) {
+                    ExtensionsScreen(
+                        state = packState,
+                        onAddRepository = { container.packManager.addRepository(it) },
+                        onRemoveRepository = { container.packManager.removeRepository(it) },
+                        onInstall = { container.packManager.install(it) },
+                        onToggle = { id, enabled -> container.packManager.setEnabled(id, enabled) },
+                        onRemove = { container.packManager.remove(it) },
+                        onBack = { nav.popBackStack() }
+                    )
+                }
+                composable(
+                    Routes.PACK_LESSON,
+                    arguments = listOf(
+                        navArgument("packId") { type = NavType.StringType },
+                        navArgument("lessonId") { type = NavType.StringType }
+                    )
+                ) { entry ->
+                    val packId = entry.arguments?.getString("packId").orEmpty()
+                    val lessonId = entry.arguments?.getString("lessonId").orEmpty()
+                    val packContent = container.packManager.enabledContents().firstOrNull { it.pack.id == packId }
+                    if (packContent == null) {
+                        Page("الحزمة غير متاحة") {
+                            Text("هذه الحزمة معطّلة أو محذوفة. فعّلها من الإضافات.")
+                            TextButton(onClick = { nav.popBackStack() }) { Text("رجوع") }
+                        }
+                    } else {
+                        LessonScreen(
+                            lessonId = lessonId,
+                            language = packContent,
+                            onWord = { },
+                            onFinished = { _, _ -> nav.popBackStack() },
+                            recordAnswer = { _, _ -> },
+                            speechController = container.speechRecognitionController,
+                            ttsReady = ttsStatus == TtsStatus.Ready,
+                            speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
+                            speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) }
+                        )
+                    }
                 }
                 composable(Routes.ALPHABET) {
                     AlphabetScreen(
@@ -234,6 +289,25 @@ fun LinguaForgeApp(container: AppContainer) {
                         ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { container.textToSpeechController.speak(it) },
                         onBack = { nav.popBackStack() }
+                    )
+                }
+                composable(Routes.STAGE_SPEAK) {
+                    ListenSpeakScreen(
+                        languageCode = activeLanguage.languageCode,
+                        displayNameArabic = activeLanguage.displayNameArabic,
+                        speechLocaleTag = activeLanguage.speechLocaleTag,
+                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
+                        speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) },
+                        ttsReady = ttsStatus == TtsStatus.Ready,
+                        controller = container.speechRecognitionController
+                    )
+                }
+                composable(Routes.STAGE_EARS) {
+                    EarDrillScreen(
+                        drills = EarDrills.forLanguage(activeLanguage.languageCode),
+                        displayNameArabic = activeLanguage.displayNameArabic,
+                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
+                        ttsReady = ttsStatus == TtsStatus.Ready
                     )
                 }
                 composable(
@@ -256,7 +330,8 @@ fun LinguaForgeApp(container: AppContainer) {
                         },
                         speechController = container.speechRecognitionController,
                         ttsReady = ttsStatus == TtsStatus.Ready,
-                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) }
+                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
+                        speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) }
                     )
                 }
                 composable(Routes.RESULT) {
@@ -273,7 +348,8 @@ fun LinguaForgeApp(container: AppContainer) {
                         onBack = { nav.popBackStack() },
                         speechController = container.speechRecognitionController,
                         ttsReady = ttsStatus == TtsStatus.Ready,
-                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) }
+                        speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
+                        speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) }
                     )
                 }
                 composable(Routes.REVIEW) {
@@ -391,7 +467,7 @@ internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, onTranslate: () -> Unit, onPhrasebook: () -> Unit, onAlphabet: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
+private fun HomeScreen(onStart: () -> Unit, onSpeakStage: () -> Unit, onEarStage: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, onTranslate: () -> Unit, onPhrasebook: () -> Unit, onAlphabet: () -> Unit, onPacks: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
     Page("LinguaForge") {
         Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -416,12 +492,15 @@ private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: ()
             }
         }
         Spacer(Modifier.height(12.dp))
-        ActionCard("📖", "الوحدات والدروس", "ابدأ من التحيات والتعارف", onStart)
-        ActionCard("🔤", "الحروف والأرقام", "هانغول وكيريلية وأرقام كل لغة — لكل حرف ورقه زر نطق", onAlphabet)
+        ActionCard("١", "المرحلة ١ — اسمع وتكلّم", "تسمع العبارة، تشوف معناها بالعربي، وتقولها. من غير حروف خالص.", onSpeakStage)
+        ActionCard("٢", "المرحلة ٢ — تمييز الأصوات", "الأزواج اللي العربي مابيفرقهاش: ㅓ/ㅗ وㅡ/ㅜ، وы/и، والحرف المفخّم والمرقّق.", onEarStage)
+        ActionCard("٣", "المرحلة ٣ — الحروف والقراءة", "الحروف والأرقام بعد ما ودنك اتعودت على الصوت، والكتابة آخر حاجة.", onAlphabet)
+        ActionCard("📖", "الوحدات والدروس", "الدروس بالترتيب — وكل عنصر فيه صوت", onStart)
         ActionCard("🔁", "جلسة المراجعة", "اسألك، وتقيّم نفسك، والجدول بيتحرك", onReview)
         ActionCard("🎯", "التحدي اليومي", "خمسة أسئلة من محتوى ${language.displayNameArabic}", onChallenge)
         ActionCard("🗣", "المترجم الحواري", "تحدث مع أي شخص بلغتين — كتابة وصوت", onTranslate)
         ActionCard("📚", "العبارات الأكثر استخداماً", "كوري وروسي — الكلمات اللي تُقال فعلاً", onPhrasebook)
+        ActionCard("🧩", "الإضافات", "حزم دروس من مستودع تضيفه — مثل مستودعات البث", onPacks)
         ActionCard("🌐", "اختيار اللغة", "الروسية والكورية متاحتان الآن", onLanguage)
     }
 }
@@ -467,8 +546,23 @@ private fun LanguageChoice(title: String, subtitle: String, selected: Boolean, e
 }
 
 @Composable
-private fun UnitsScreen(language: LanguageContent, onLesson: (String) -> Unit, speak: (String) -> Boolean, ttsReady: Boolean) {
+private fun UnitsScreen(language: LanguageContent, onLesson: (String) -> Unit, speak: (String) -> Boolean, ttsReady: Boolean, packs: List<PackContent> = emptyList(), onPackLesson: (String, String) -> Unit = { _, _ -> }) {
     Page("الوحدات ${language.displayNameArabic}") {
+        packs.forEach { pack ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.End) {
+                    Text("حزمة: ${pack.pack.name}", style = MaterialTheme.typography.titleMedium)
+                    if (pack.pack.description.isNotBlank()) {
+                        Text(pack.pack.description, style = MaterialTheme.typography.bodySmall)
+                    }
+                    pack.lessons.forEach { lesson ->
+                        TextButton(onClick = { onPackLesson(pack.pack.id, lesson.id) }) {
+                            Text("الدرس ${lesson.order}: ${lesson.titleArabic}  ←")
+                        }
+                    }
+                }
+            }
+        }
         language.units.forEach { unit ->
             Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
                 Column(Modifier.padding(14.dp), horizontalAlignment = Alignment.End) {
@@ -495,7 +589,8 @@ private fun LessonScreen(
     recordAnswer: (String, Int) -> Unit,
     speechController: com.linguaforge.core.speech.SpeechRecognitionController,
     ttsReady: Boolean,
-    speak: (String, Float) -> Boolean
+    speak: (String, Float) -> Boolean,
+    speakArabic: (String) -> Boolean = { false }
 ) {
     val lesson = language.lessonById(lessonId)
     if (lesson == null) {
@@ -597,7 +692,13 @@ private fun LessonScreen(
                 ForeignText(word.original, MaterialTheme.typography.headlineMedium)
                 Text("النطق التقريبي: ${word.arabicPronunciation}")
                 if (exerciseType != ExerciseType.PRONUNCIATION) {
-                    Button(onClick = { speak(word.original, 1.0f) }, enabled = ttsReady) { Text("🔊 تشغيل النطق") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { speak(word.original, 1.0f) }, enabled = ttsReady) { Text("🔊 تشغيل النطق") }
+                        OutlinedButton(
+                            onClick = { speakArabic(word.arabicPronunciation) },
+                            enabled = ttsReady
+                        ) { Text("🔊 النطق بالعربي") }
+                    }
                 }
 
                 when (exerciseType) {
@@ -689,7 +790,8 @@ private fun WordScreen(
     onBack: () -> Unit,
     speechController: com.linguaforge.core.speech.SpeechRecognitionController,
     ttsReady: Boolean,
-    speak: (String, Float) -> Boolean
+    speak: (String, Float) -> Boolean,
+    speakArabic: (String) -> Boolean = { false }
 ) {
     val word = words.firstOrNull { it.id == wordId }
     Page(word?.primaryMeaning ?: "الكلمة غير موجودة") {
@@ -701,7 +803,13 @@ private fun WordScreen(
             Text("النطق بالعربية: ${word.arabicPronunciation}")
             Text("المعنى: ${word.primaryMeaning}")
             word.additionalMeanings.forEach { Text("• $it") }
-            Button(onClick = { speak(word.original, 1.0f) }, enabled = ttsReady) { Text("🔊 استمع للنطق") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { speak(word.original, 1.0f) }, enabled = ttsReady) { Text("🔊 استمع للنطق") }
+                OutlinedButton(
+                    onClick = { speakArabic(word.arabicPronunciation) },
+                    enabled = ttsReady
+                ) { Text("🔊 النطق بالعربي") }
+            }
             PronunciationPractice(
                 word = word,
                 languageTag = language.speechLocaleTag,
@@ -716,6 +824,14 @@ private fun WordScreen(
                 Text("مثال ${index + 1}")
                 ForeignText(example.original, MaterialTheme.typography.titleMedium)
                 Text(example.arabicMeaning)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { speak(example.original, 1.0f) }, enabled = ttsReady) {
+                        Text("🔊 الجملة")
+                    }
+                    OutlinedButton(onClick = { speakArabic(example.arabicPronunciation) }, enabled = ttsReady) {
+                        Text("🔊 نطقها بالعربي")
+                    }
+                }
                 Text("النطق: ${example.arabicPronunciation}")
             }
             if (word.needsReview) Text("⚠️ هذه المادة تحتاج مراجعة لغوية.", color = MaterialTheme.colorScheme.error)

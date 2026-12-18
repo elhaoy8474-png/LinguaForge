@@ -60,8 +60,10 @@ data class LearningLesson(
     val wordEntryIds: List<String>
 ) {
     init {
-        require(wordEntryIds.size in 8..12) {
-            "A lesson must contain between 8 and 12 learning items"
+        // Built-in lessons are held to 8–12 items by their own content tests. A pack is
+        // allowed a shorter lesson, because a pack author may ship a three-word drill.
+        require(wordEntryIds.isNotEmpty()) {
+            "A lesson must contain at least one learning item"
         }
     }
 }

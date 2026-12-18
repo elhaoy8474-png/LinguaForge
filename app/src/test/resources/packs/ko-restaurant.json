@@ -1,0 +1,471 @@
+{
+  "manifestVersion": 1,
+  "id": "ko-restaurant",
+  "name": "الكورية في المطعم",
+  "language": "ko",
+  "version": "1.0.0",
+  "author": "LinguaForge",
+  "description": "ثلاثة دروس مرتّبة: الطلب، الطعم والأكل، والدفع. كل كلمة فيها نطق بالعربي ومثال.",
+  "words": [
+    {
+      "id": "ko-rest-greeting",
+      "original": "안녕하세요",
+      "romanization": "annyeonghaseyo",
+      "arabicPronunciation": "أَنْيُونْغ هَاسِيُو",
+      "meaning": "مرحباً",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "안녕하세요, 두 명이요.",
+          "arabicMeaning": "مرحباً، احنا اتنين.",
+          "arabicPronunciation": "أَنْيُونْغ هَاسِيُو، دُو مْيُونْغ إِيُو."
+        }
+      ],
+      "note": "أول حاجة بتتقال لما تدخل أي مطعم.",
+      "commonMistake": "ㄴ في 안녕 بتنطق نون خفيفة، مش غين."
+    },
+    {
+      "id": "ko-rest-menu",
+      "original": "메뉴",
+      "romanization": "menyu",
+      "arabicPronunciation": "مِينْيُو",
+      "meaning": "قائمة الطعام",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "메뉴 좀 주세요.",
+          "arabicMeaning": "القائمة لو سمحت.",
+          "arabicPronunciation": "مِينْيُو جُومْ سِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-order",
+      "original": "주문",
+      "romanization": "jumun",
+      "arabicPronunciation": "جُومُون",
+      "meaning": "طلب",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "주문할게요.",
+          "arabicMeaning": "أنا هطلب.",
+          "arabicPronunciation": "جُومُونْهَالْگِيُو."
+        }
+      ],
+      "note": "주문하다 = يطلب. الجزء 주ونق بيتقال كـ\"جُو\" مش \"زو\".",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-water",
+      "original": "물",
+      "romanization": "mul",
+      "arabicPronunciation": "مُول",
+      "meaning": "ماء",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "물 한 잔 주세요.",
+          "arabicMeaning": "كوب ماء لو سمحت.",
+          "arabicPronunciation": "مُول هَان جَان جُوسِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-kimchi",
+      "original": "김치",
+      "romanization": "kimchi",
+      "arabicPronunciation": "كِيمْتْشِي",
+      "meaning": "كيمتشي",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "김치 더 주세요.",
+          "arabicMeaning": "كيمتشي زيادة لو سمحت.",
+          "arabicPronunciation": "كِيمْتْشِي دُو جُوسِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-bap",
+      "original": "밥",
+      "romanization": "bap",
+      "arabicPronunciation": "بَاب",
+      "meaning": "أرز / وجبة",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "밥 두 개 주세요.",
+          "arabicMeaning": "وجبتين أرز لو سمحت.",
+          "arabicPronunciation": "بَاب دُو گِيِ جُوسِيُو."
+        }
+      ],
+      "note": "밥 لوحدها تعني أرز، ومع الأكل تعني وجبة.",
+      "commonMistake": "ㅂ في نهاية الكلمة بتتقفل ب (بَاب) مش (بَابِ)."
+    },
+    {
+      "id": "ko-rest-bulgogi",
+      "original": "불고기",
+      "romanization": "bulgogi",
+      "arabicPronunciation": "بُولْغُوگِي",
+      "meaning": "بولگوگي (لحم مشوي متبل)",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "불고기 하나 주세요.",
+          "arabicMeaning": "بولگوگي واحد لو سمحت.",
+          "arabicPronunciation": "بُولْغُوگِي هَانَا جُوسِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-tasty",
+      "original": "맛있어요",
+      "romanization": "masisseoyo",
+      "arabicPronunciation": "مَاشِيسُويُو",
+      "meaning": "لذيذ",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "정말 맛있어요!",
+          "arabicMeaning": "لذيذ جداً!",
+          "arabicPronunciation": "جُونْمَال مَاشِيسُويُو!"
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-spicy",
+      "original": "맵다",
+      "romanization": "maepda",
+      "arabicPronunciation": "مَابْدَا",
+      "meaning": "حار",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "이거 너무 매워요.",
+          "arabicMeaning": "ده حار أوي.",
+          "arabicPronunciation": "إِيگُو نُومُو مَايُويُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-salty",
+      "original": "짜다",
+      "romanization": "jjada",
+      "arabicPronunciation": "تْشَادَا",
+      "meaning": "مالح",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "조금 짜요.",
+          "arabicMeaning": "مالح شوية.",
+          "arabicPronunciation": "جُوگُوم تْشَايُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-sweet",
+      "original": "달다",
+      "romanization": "dalda",
+      "arabicPronunciation": "دَالْدَا",
+      "meaning": "حلو",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "이건 달아요.",
+          "arabicMeaning": "ده حلو.",
+          "arabicPronunciation": "إِيگُون دَالَايُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-bland",
+      "original": "싱겁다",
+      "romanization": "singgeopda",
+      "arabicPronunciation": "سِينْگُوبْدَا",
+      "meaning": "قليل الملح / بلا طعم",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "국이 싱거워요.",
+          "arabicMeaning": "الشوربة قليلة الملح.",
+          "arabicPronunciation": "گُوگِي سِينْگُووُويُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-meat",
+      "original": "고기",
+      "romanization": "gogi",
+      "arabicPronunciation": "گُوگِي",
+      "meaning": "لحم",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "고기 안 넣어 주세요.",
+          "arabicMeaning": "من غير لحم لو سمحت.",
+          "arabicPronunciation": "گُوگِي آن نُوُو جُوسِيُو."
+        }
+      ],
+      "note": "ㄱ بين الكاف والگ: گ مش غ.",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-noodles",
+      "original": "국수",
+      "romanization": "guksu",
+      "arabicPronunciation": "گُوكْسُو",
+      "meaning": "نودلز",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "국수 시키자.",
+          "arabicMeaning": "خلينا نطلب نودلز.",
+          "arabicPronunciation": "گُوكْسُو شِيكِيجَا."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-banchan",
+      "original": "반찬",
+      "romanization": "banchan",
+      "arabicPronunciation": "بَانْتْشَان",
+      "meaning": "أطباق جانبية",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "반찬 리필 돼요?",
+          "arabicMeaning": "الأطباق الجانبية بتتزود؟",
+          "arabicPronunciation": "بَانْتْشَان رِيفِيلْ دُوَايُو?"
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-more",
+      "original": "더 주세요",
+      "romanization": "deo juseyo",
+      "arabicPronunciation": "دُو جُوسِيُو",
+      "meaning": "زيادة، لو سمحت",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "물 더 주세요.",
+          "arabicMeaning": "ماء زيادة لو سمحت.",
+          "arabicPronunciation": "مُول دُو جُوسِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-bill",
+      "original": "계산",
+      "romanization": "gyesan",
+      "arabicPronunciation": "گْيِيسَان",
+      "meaning": "الحساب",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "계산해 주세요.",
+          "arabicMeaning": "الحساب لو سمحت.",
+          "arabicPronunciation": "گْيِيسَانْهِي جُوسِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-howmuch",
+      "original": "얼마예요?",
+      "romanization": "eolmayeyo",
+      "arabicPronunciation": "أُولْمَايِيو؟",
+      "meaning": "بكام؟",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "이거 얼마예요?",
+          "arabicMeaning": "ده بكام؟",
+          "arabicPronunciation": "إِيگُو أُولْمَايِيو؟"
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-card",
+      "original": "카드",
+      "romanization": "kadeu",
+      "arabicPronunciation": "كَادُو",
+      "meaning": "كارت (بطاقة دفع)",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "카드로 할게요.",
+          "arabicMeaning": "هأدفع بالكارت.",
+          "arabicPronunciation": "كَادُرُو هَالْگِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-cash",
+      "original": "현금",
+      "romanization": "hyeongeum",
+      "arabicPronunciation": "هْيُونْگُوم",
+      "meaning": "كاش",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "현금으로 낼게요.",
+          "arabicMeaning": "هأدفع كاش.",
+          "arabicPronunciation": "هْيُونْگُومُرُو نَالْگِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-receipt",
+      "original": "영수증",
+      "romanization": "yeongsujeung",
+      "arabicPronunciation": "يُونْگْسُوجُونْغ",
+      "meaning": "إيصال",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "영수증 주세요.",
+          "arabicMeaning": "الإيصال لو سمحت.",
+          "arabicPronunciation": "يُونْگْسُوجُونْغ جُوسِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-takeaway",
+      "original": "포장",
+      "romanization": "pojang",
+      "arabicPronunciation": "بُوجَانْغ",
+      "meaning": "تيك أواي / تغليف",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "포장해 주세요.",
+          "arabicMeaning": "غلّفهولي لو سمحت.",
+          "arabicPronunciation": "بُوجَانْغْهِي جُوسِيُو."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-isspicy",
+      "original": "매워요?",
+      "romanization": "maewoyo",
+      "arabicPronunciation": "مَايُويُو؟",
+      "meaning": "حار؟",
+      "partOfSpeech": "PHRASE",
+      "examples": [
+        {
+          "original": "이거 매워요?",
+          "arabicMeaning": "ده حار؟",
+          "arabicPronunciation": "إِيگُو مَايُويُو?"
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    },
+    {
+      "id": "ko-rest-thanks",
+      "original": "감사합니다",
+      "romanization": "gamsahamnida",
+      "arabicPronunciation": "گَامْسَاهَامْنِيدَا",
+      "meaning": "شكراً",
+      "partOfSpeech": "NOUN",
+      "examples": [
+        {
+          "original": "잘 먹었습니다. 감사합니다.",
+          "arabicMeaning": "أكلت كويس، شكراً.",
+          "arabicPronunciation": "جَال مُوگُوتْسُومْنِيدَا. گَامْسَاهَامْنِيدَا."
+        }
+      ],
+      "note": "",
+      "commonMistake": ""
+    }
+  ],
+  "lessons": [
+    {
+      "id": "ko-rest-lesson-1",
+      "title": "الطلب في المطعم",
+      "description": "أول ما تدخل وتطلب.",
+      "order": 1,
+      "wordIds": [
+        "ko-rest-greeting",
+        "ko-rest-menu",
+        "ko-rest-order",
+        "ko-rest-water",
+        "ko-rest-kimchi",
+        "ko-rest-bap",
+        "ko-rest-bulgogi",
+        "ko-rest-tasty"
+      ]
+    },
+    {
+      "id": "ko-rest-lesson-2",
+      "title": "الطعم والأكل",
+      "description": "توصف الطعم وتطلب زيادة.",
+      "order": 2,
+      "wordIds": [
+        "ko-rest-spicy",
+        "ko-rest-salty",
+        "ko-rest-sweet",
+        "ko-rest-bland",
+        "ko-rest-meat",
+        "ko-rest-noodles",
+        "ko-rest-banchan",
+        "ko-rest-more"
+      ]
+    },
+    {
+      "id": "ko-rest-lesson-3",
+      "title": "الدفع والخروج",
+      "description": "الحساب والكارت والإيصال.",
+      "order": 3,
+      "wordIds": [
+        "ko-rest-bill",
+        "ko-rest-howmuch",
+        "ko-rest-card",
+        "ko-rest-cash",
+        "ko-rest-receipt",
+        "ko-rest-takeaway",
+        "ko-rest-isspicy",
+        "ko-rest-thanks"
+      ]
+    }
+  ],
+  "alphabet": [],
+  "phrases": []
+}

@@ -104,7 +104,7 @@ private fun Context.findActivity(): Activity? {
     return null
 }
 
-private fun failureMessage(reason: SpeechFailureReason): String = when (reason) {
+internal fun failureMessage(reason: SpeechFailureReason): String = when (reason) {
     SpeechFailureReason.NO_MICROPHONE ->
         "مفيش ميكروفون متاح أو خدمة التعرف على الكلام غير مثبتة على الجهاز."
 
