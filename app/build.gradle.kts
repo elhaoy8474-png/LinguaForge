@@ -62,6 +62,10 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
+    // On-device translation for the conversation translator. No API key, no server:
+    // each language pair downloads its model once, then works offline.
+    implementation("com.google.mlkit:translate:17.0.3")
+
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.9.0")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")

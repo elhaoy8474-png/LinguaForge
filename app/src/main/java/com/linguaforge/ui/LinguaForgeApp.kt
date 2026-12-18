@@ -60,6 +60,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.linguaforge.AppContainer
 import com.linguaforge.ui.theme.LinguaForgeTheme
+import com.linguaforge.ui.frequency.FrequencyPhrasebookScreen
+import com.linguaforge.ui.translate.ConversationTranslatorScreen
 import com.linguaforge.core.content.ExerciseType
 import com.linguaforge.core.content.ExampleSentence
 import com.linguaforge.core.content.PartOfSpeech
@@ -88,6 +90,8 @@ private object Routes {
     const val CONVERSATIONS = "conversations"
     const val CHALLENGE = "challenge"
     const val STATS = "stats"
+    const val TRANSLATOR = "translator"
+    const val PHRASEBOOK = "phrasebook"
     const val SETTINGS = "settings"
     fun lesson(id: String) = "lesson/$id"
     fun word(id: String) = "word/$id"
@@ -187,6 +191,8 @@ fun LinguaForgeApp(container: AppContainer) {
                         onLanguage = { nav.navigate(Routes.LANGUAGE) },
                         onReview = { nav.navigate(Routes.REVIEW) },
                         onChallenge = { nav.navigate(Routes.CHALLENGE) },
+                        onTranslate = { nav.navigate(Routes.TRANSLATOR) },
+                        onPhrasebook = { nav.navigate(Routes.PHRASEBOOK) },
                         language = activeLanguage,
                         streak = languageStats?.let { learningViewModel.displayedStreak(it) } ?: 0,
                         xp = languageStats?.xp ?: 0,
@@ -328,6 +334,19 @@ fun LinguaForgeApp(container: AppContainer) {
                         onDailyGoal = { scope.launch { container.settingsRepository.setDailyGoal(it) } }
                     )
                 }
+                composable(Routes.TRANSLATOR) {
+                    ConversationTranslatorScreen(factory = container.conversationTranslatorFactory)
+                }
+                composable(Routes.PHRASEBOOK) {
+                    FrequencyPhrasebookScreen(
+                        speak = { languageCode, text ->
+                            container.conversationSpeaker.speak(
+                                com.linguaforge.core.translate.TranslationLanguages.resolve(languageCode).ttsLocale,
+                                text
+                            )
+                        }
+                    )
+                }
             }
         }
         }
@@ -348,7 +367,7 @@ internal fun Page(title: String, content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
+private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: () -> Unit, onChallenge: () -> Unit, onTranslate: () -> Unit, onPhrasebook: () -> Unit, language: LanguageContent, streak: Int, xp: Int, dailyCount: Int, dailyGoal: Int) {
     Page("LinguaForge") {
         Text("تعلّم لغة جديدة، خطوة كل يوم", style = MaterialTheme.typography.titleMedium)
         Spacer(Modifier.height(12.dp))
@@ -376,6 +395,8 @@ private fun HomeScreen(onStart: () -> Unit, onLanguage: () -> Unit, onReview: ()
         ActionCard("📖", "الوحدات والدروس", "ابدأ من التحيات والتعارف", onStart)
         ActionCard("🔁", "جلسة المراجعة", "اسألك، وتقيّم نفسك، والجدول بيتحرك", onReview)
         ActionCard("🎯", "التحدي اليومي", "خمسة أسئلة من محتوى ${language.displayNameArabic}", onChallenge)
+        ActionCard("🗣", "المترجم الحواري", "تحدث مع أي شخص بلغتين — كتابة وصوت", onTranslate)
+        ActionCard("📚", "العبارات الأكثر استخداماً", "كوري وروسي — الكلمات اللي تُقال فعلاً", onPhrasebook)
         ActionCard("🌐", "اختيار اللغة", "الروسية والكورية متاحتان الآن", onLanguage)
     }
 }

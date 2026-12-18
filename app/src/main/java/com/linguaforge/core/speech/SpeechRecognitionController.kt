@@ -30,6 +30,18 @@ enum class SpeechFailureReason {
     UNKNOWN
 }
 
+/**
+ * Callback-shaped result kept for callers that need a one-shot answer instead of a
+ * state stream — the conversation translator listens in the speaker's language and
+ * handles exactly one result per turn.
+ */
+sealed interface SpeechInputResult {
+    data class Recognized(val text: String) : SpeechInputResult
+    data object PermissionRequired : SpeechInputResult
+    data object RecognitionUnavailable : SpeechInputResult
+    data class Failed(val errorCode: Int) : SpeechInputResult
+}
+
 sealed interface SpeechInputState {
     data object Idle : SpeechInputState
     data object Listening : SpeechInputState
@@ -59,18 +71,20 @@ class SpeechRecognitionController(context: Context) {
     private val _state = MutableStateFlow<SpeechInputState>(SpeechInputState.Idle)
     val state: StateFlow<SpeechInputState> = _state.asStateFlow()
 
+    private var pendingCallback: ((SpeechInputResult) -> Unit)? = null
+
     private val watchdog = Runnable {
         if (listening) {
             listening = false
             runCatching { recognizer?.cancel() }
             destroyRecognizer()
-            _state.value = SpeechInputState.Failed(SpeechFailureReason.TIMEOUT)
+            emit(SpeechInputState.Failed(SpeechFailureReason.TIMEOUT))
         }
     }
 
     private val listener = object : RecognitionListener {
         override fun onReadyForSpeech(params: Bundle?) {
-            if (listening) _state.value = SpeechInputState.Listening
+            if (listening) emit(SpeechInputState.Listening)
         }
 
         override fun onBeginningOfSpeech() = Unit
@@ -82,7 +96,7 @@ class SpeechRecognitionController(context: Context) {
 
         override fun onError(error: Int) {
             finish()
-            _state.value = SpeechInputState.Failed(mapError(error))
+            emit(SpeechInputState.Failed(mapError(error)))
         }
 
         override fun onResults(results: Bundle?) {
@@ -91,17 +105,45 @@ class SpeechRecognitionController(context: Context) {
                 ?.firstOrNull { it.isNotBlank() }
                 ?.trim()
             finish()
-            _state.value = if (text.isNullOrEmpty()) {
-                SpeechInputState.Failed(SpeechFailureReason.NOTHING_HEARD)
-            } else {
-                SpeechInputState.Heard(text)
-            }
+            emit(
+                if (text.isNullOrEmpty()) {
+                    SpeechInputState.Failed(SpeechFailureReason.NOTHING_HEARD)
+                } else {
+                    SpeechInputState.Heard(text)
+                }
+            )
         }
     }
 
     /** The recogniser must listen in the language being learned, not always Russian. */
     fun setLanguage(languageCode: String) {
         localeTag = LanguageCatalog.resolve(languageCode).speechLocaleTag
+    }
+
+    private fun emit(state: SpeechInputState) {
+        _state.value = state
+        val callback = pendingCallback ?: return
+        val result = when (state) {
+            is SpeechInputState.Heard -> SpeechInputResult.Recognized(state.text)
+            is SpeechInputState.Failed -> when (state.reason) {
+                SpeechFailureReason.PERMISSION_DENIED -> SpeechInputResult.PermissionRequired
+                SpeechFailureReason.NO_MICROPHONE -> SpeechInputResult.RecognitionUnavailable
+                else -> SpeechInputResult.Failed(0)
+            }
+            else -> null
+        } ?: return
+        pendingCallback = null
+        callback(result)
+    }
+
+    /**
+     * Listens once in [languageTag] and reports a single result through [onResult].
+     * The translator uses this because the spoken language follows the speaker, not
+     * the learning track.
+     */
+    fun startForLanguage(languageTag: String, onResult: (SpeechInputResult) -> Unit): Boolean {
+        pendingCallback = onResult
+        return start(languageTag)
     }
 
     fun isAvailable(): Boolean {
@@ -116,17 +158,17 @@ class SpeechRecognitionController(context: Context) {
             PackageManager.PERMISSION_GRANTED
 
     fun reset() {
-        if (!listening) _state.value = SpeechInputState.Idle
+        if (!listening) emit(SpeechInputState.Idle)
     }
 
     /** Returns true when a listening session actually started. */
     fun start(languageTag: String = localeTag): Boolean {
         if (!hasMicrophonePermission()) {
-            _state.value = SpeechInputState.Failed(SpeechFailureReason.PERMISSION_DENIED)
+            emit(SpeechInputState.Failed(SpeechFailureReason.PERMISSION_DENIED))
             return false
         }
         if (!isAvailable()) {
-            _state.value = SpeechInputState.Failed(SpeechFailureReason.NO_MICROPHONE)
+            emit(SpeechInputState.Failed(SpeechFailureReason.NO_MICROPHONE))
             return false
         }
         if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -150,7 +192,7 @@ class SpeechRecognitionController(context: Context) {
         }
 
         listening = true
-        _state.value = SpeechInputState.Listening
+        emit(SpeechInputState.Listening)
         mainHandler.postDelayed(watchdog, WATCHDOG_MILLIS)
         return runCatching {
             active.startListening(intent)
@@ -158,7 +200,7 @@ class SpeechRecognitionController(context: Context) {
         }.getOrElse {
             finish()
             destroyRecognizer()
-            _state.value = SpeechInputState.Failed(SpeechFailureReason.UNKNOWN)
+            emit(SpeechInputState.Failed(SpeechFailureReason.UNKNOWN))
             false
         }
     }
@@ -180,7 +222,7 @@ class SpeechRecognitionController(context: Context) {
     fun release() {
         cancel()
         destroyRecognizer()
-        _state.value = SpeechInputState.Idle
+        emit(SpeechInputState.Idle)
     }
 
     private fun finish() {

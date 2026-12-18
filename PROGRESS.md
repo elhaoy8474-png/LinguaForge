@@ -45,6 +45,32 @@ Last updated: 2026-12-17
 - 5 dialogue scenarios: café, airport, hotel, restaurant, shopping.
 - 4 entries are flagged `needsReview: true` for linguistic/context review.
 
+## Conversation translator and frequency phrase packs
+
+Branch: `feature/linguaforge-translate`. Both features are additive: no existing screen, lesson, review rule or stored progress was changed.
+
+| Area | Status | Evidence / notes |
+|---|---|---|
+| Conversation translator screen | 🟡 Source implemented; device testing pending | `ui/translate/ConversationTranslatorScreen.kt` + `ConversationTranslatorViewModel` |
+| On-device translation | 🟡 Source implemented; model download untested | `com.google.mlkit:translate:17.0.3`, verified to resolve on Google Maven; no API key, no server |
+| Two-sided turns with voice | 🟡 Source implemented; device testing pending | Platform recogniser per side language, dedicated TextToSpeech instance for the answer |
+| Manual text fallback | 🟡 Source implemented | Text field under the talk buttons, because recognition needs Google services and a network |
+| Korean frequency pack | ✅ Authored and covered by tests | 112 entries in 9 categories |
+| Russian frequency pack | ✅ Authored and covered by tests | 70 entries in 7 categories, chosen to avoid duplicating the A0 lessons |
+| Phrase pack tests | ✅ Passed locally | 19 tests: ids unique, categories exist, script is really Hangul/Cyrillic, hints are Arabic, romanization is Latin |
+
+### What the phrase packs contain
+- Korean: greetings, politeness, numbers (Sino-Korean and native), time and dates, directions and transport, restaurant, shopping, hotel, drama/daily phrases.
+- Russian: numbers, time, hotel, restaurant extras, city transport, emergencies, everyday/drama phrases.
+- Every entry carries script, romanization, an Arabic pronunciation hint, the Arabic meaning, and (where useful) one example sentence with its own Arabic meaning and hint.
+- Numbers are deliberately left without example sentences: they are counting words, and a fabricated sentence would add risk without adding use.
+
+### Honest limitations
+- ML Kit downloads a translation model per language on first use. It reports progress as a spinner, not a percentage: the API exposes no percentage. After the first download the pair works offline; with no model and no network the screen says so instead of failing silently.
+- On-device translation is good for travel sentences and weak for idioms and dialect. The screen shows the source text next to the translation so a wrong word is visible, not hidden.
+- Speech recognition needs a recogniser on the device (Google app) and usually a network; the text field exists for exactly that case.
+- Nothing here has run on a phone. The TTS voice, microphone permission flow and model download all need a device pass.
+
 ## CI / build
 - Workflow: `.github/workflows/android.yml`; it now uploads the debug APK and unit-test reports when successful.
 - Run #9 initially failed during Android SDK setup because the action requested the removed `tools` package; workflow corrected to install only `platform-tools`.
