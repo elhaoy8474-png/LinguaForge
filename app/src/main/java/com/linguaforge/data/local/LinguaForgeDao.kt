@@ -26,20 +26,23 @@ interface LinguaForgeDao {
     suspend fun getWordProgress(wordId: String): WordProgressEntity?
 
     /**
-     * Due reviews for one language only. word_progress has no language column, so the
-     * language comes from the word content the progress row points at.
+     * Every progress row for one language, for building a review session: the queue
+     * needs both what is due and what has never been answered.
      */
     @Query(
         """
         SELECT p.* FROM word_progress p
         INNER JOIN word_content c ON c.id = p.wordId
         WHERE c.languageCode = :languageCode
-          AND p.dueAtEpochDay IS NOT NULL
-          AND p.dueAtEpochDay <= :todayEpochDay
-        ORDER BY p.dueAtEpochDay
         """
     )
-    fun observeDueWords(languageCode: String, todayEpochDay: Long): Flow<List<WordProgressEntity>>
+    suspend fun getAllWordProgress(languageCode: String): List<WordProgressEntity>
+
+    @Query("SELECT * FROM word_progress")
+    suspend fun getAllWordProgress(): List<WordProgressEntity>
+
+    @Query("SELECT * FROM word_progress WHERE dueAtEpochDay IS NOT NULL AND dueAtEpochDay <= :todayEpochDay ORDER BY dueAtEpochDay")
+    fun observeDueWords(todayEpochDay: Long): Flow<List<WordProgressEntity>>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertLessonProgress(progress: LessonProgressEntity)
@@ -89,9 +92,7 @@ interface LinguaForgeDao {
         deleteLessonProgressForPrefix("$languageCode-")
         deleteLanguageStats(languageCode)
         deleteDailyActivityForLanguage(languageCode)
-        // daily_challenge is keyed by date only and is drawn from the selected language,
-        // so resetting any language clears it rather than leaving a stale score behind.
-        deleteDailyChallenges()
+        if (languageCode == "ru") deleteDailyChallenges()
     }
 
     /**

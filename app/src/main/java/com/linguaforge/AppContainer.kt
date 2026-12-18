@@ -14,7 +14,7 @@ class AppContainer(context: Context) {
     val dao = database.linguaForgeDao()
     val contentRepository = ContentRepository(dao)
     val progressRepository = ProgressRepository(dao)
-    val learningViewModelFactory = LearningViewModelFactory(progressRepository)
+    val learningViewModelFactory = LearningViewModelFactory(progressRepository, contentRepository)
     val settingsRepository = UserSettingsRepository(context)
     val textToSpeechController = TextToSpeechController(context)
     val speechRecognitionController = SpeechRecognitionController(context)

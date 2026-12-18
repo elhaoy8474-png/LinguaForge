@@ -59,9 +59,21 @@ class TextToSpeechController(context: Context) : TextToSpeech.OnInitListener {
         if (mutableStatus.value == TtsStatus.Ready) engine.setSpeechRate(rate)
     }
 
-    fun speak(text: String): Boolean {
+    fun speak(text: String): Boolean = speak(text, speechRate)
+
+    /**
+     * Speaks [text] at [rate]. The override exists so a single word can be played slowly
+     * without changing the learner's saved speech-rate setting; the rate is set on every
+     * call instead of being restored afterwards, because some engines read it when the
+     * utterance finishes rather than when it is queued.
+     */
+    fun speak(text: String, rate: Float): Boolean {
         if (mutableStatus.value != TtsStatus.Ready || text.isBlank()) return false
-        return engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "linguaforge-\u0024{System.nanoTime()}") == TextToSpeech.SUCCESS
+        return runCatching {
+            engine.setSpeechRate(rate.coerceIn(0.4f, 2.0f))
+            val utteranceId = "linguaforge-" + System.nanoTime()
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) == TextToSpeech.SUCCESS
+        }.getOrDefault(false)
     }
 
     fun openTtsSettings(context: Context) {

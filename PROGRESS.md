@@ -84,3 +84,16 @@ Last updated: 2026-12-17
 - ⬜ Not implemented.
 
 Never promote 🟡 to ✅ without actual test/build/device evidence.
+
+## Branch feature/linguaforge-core — review loop, pronunciation, recording fix
+
+Status: source implemented on this branch; CI on the branch is the evidence, device testing still pending.
+
+| Change | What it does | Verified by |
+|---|---|---|
+| Voice recording fix | One reusable `SpeechRecognitionController` session: recogniser created once on the main thread and destroyed after a failure, `Listening`/`Heard`/`Failed` states so the button is never silent, a 15 s watchdog because a recogniser that never calls back used to leave a dead button, every `SpeechRecognizer` error code mapped to an Arabic explanation, microphone hardware and permission checked before start. The permission path now distinguishes "ask again" from "denied for good" and offers app settings instead of failing silently. | Unit-testable logic is pure; the controller needs a device |
+| Real review session | `ReviewSessionEngine` + `ReviewQueueBuilder`: prompts with the foreign word and asks for the meaning, or prompts with the meaning and asks the learner to type the foreign word, reveals, and takes a self-grade (لم أتذكر / صعب / جيد / سهل) that maps to SM-2 quality 1/3/4/5. The queue is built from what is actually due, then filled with never-reviewed words, so the screen is never empty. Every grade is written through `recordWordAnswer`, so the schedule finally moves from real answers. Each grade button shows the interval it will produce. | `ReviewSessionEngineTest`, `ReviewQueueBuilderTest` |
+| Pronunciation help | Word at normal and 0.6× speed, IPA plus the Arabic phonetic hint, record and get a verdict from `PronunciationCoach`: close ≥ 85 %, near ≥ 60 %, otherwise off. The verdict compares the recognised text to the target word (word by word for phrases, `ё`/`е` and punctuation normalised) and says plainly what it cannot judge: vowel quality, stress, and any word the recogniser hears as the target. | `PronunciationCoachTest` |
+| TTS | `speak(text, rate)` for slow playback without changing the saved setting; the utterance id is now unique (it was a constant string, because `\u0024` escaped the `$`). | Build only |
+
+Not verified without a device: microphone permission prompts, recogniser behaviour on the target phone, slow TTS, and the review session's feel.
