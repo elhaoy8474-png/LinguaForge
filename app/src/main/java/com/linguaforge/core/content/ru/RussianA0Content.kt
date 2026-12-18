@@ -45,15 +45,36 @@ object RussianA0Content : LanguageContent {
         AlphabetEntry("ru-a","ru","А а","/a/ مثل أَ","арбуз — بطيخ"),
         AlphabetEntry("ru-b","ru","Б б","/b/ مثل ب","брат — أخ"),
         AlphabetEntry("ru-v","ru","В в","/v/ مثل ڤ","вода — ماء"),
-        AlphabetEntry("ru-g","ru","Г г","/ɡ/ مثل گ","город — مدينة"),
+        AlphabetEntry("ru-g","ru","Г г","/ɡ/ مثل گ (جيم مصرية قوية)، وليست غ","город — مدينة"),
         AlphabetEntry("ru-d","ru","Д д","/d/ مثل د","дом — بيت"),
-        AlphabetEntry("ru-ye","ru","Е е","/je/ أول الكلمة أو /e/ بعد حرف ساكن","еда — طعام"),
-        AlphabetEntry("ru-yo","ru","Ё ё","/jo/","ёлка — شجرة عيد الميلاد"),
-        AlphabetEntry("ru-zh","ru","Ж ж","/ʐ/ صوت قريب من ژ","жук — خنفساء"),
+        AlphabetEntry("ru-ye","ru","Е е","/je/ «يه» في أول الكلمة، و/e/ بعد حرف ساكن","еда — طعام"),
+        AlphabetEntry("ru-yo","ru","Ё ё","/jo/ «يو»","ёлка — شجرة عيد الميلاد"),
+        AlphabetEntry("ru-zh","ru","Ж ж","/ʐ/ مثل ژ","жук — خنفساء"),
         AlphabetEntry("ru-z","ru","З з","/z/ مثل ز","зима — شتاء"),
-        AlphabetEntry("ru-i","ru","И и","/i/ مثل ي طويلة","имя — اسم"),
+        AlphabetEntry("ru-i","ru","И и","/i/ «إي» ممدودة","имя — اسم"),
+        AlphabetEntry("ru-short-i","ru","Й й","/j/ «يْ» ساكنة قصيرة، لا تُمدّ","чай — شاي"),
         AlphabetEntry("ru-k","ru","К к","/k/ مثل ك","кот — قط"),
-        AlphabetEntry("ru-m","ru","М м","/m/ مثل م","мама — أم")
+        AlphabetEntry("ru-l","ru","Л л","/l/ مثل ل","лампа — مصباح"),
+        AlphabetEntry("ru-m","ru","М м","/m/ مثل م","мама — أم"),
+        AlphabetEntry("ru-n","ru","Н н","/n/ مثل ن","нос — أنف"),
+        AlphabetEntry("ru-o","ru","О о","/o/ «أو»؛ تُخفَّف إلى «أ» في المقاطع غير المشددة","окно — نافذة"),
+        AlphabetEntry("ru-p","ru","П п","/p/ مثل پ (ب مهموسة)","папа — أب"),
+        AlphabetEntry("ru-r","ru","Р р","/r/ ر مكررة بطرف اللسان، لا غين","рыба — سمك"),
+        AlphabetEntry("ru-s","ru","С с","/s/ مثل س","солнце — شمس"),
+        AlphabetEntry("ru-t","ru","Т т","/t/ مثل ت","тут — هنا"),
+        AlphabetEntry("ru-u","ru","У у","/u/ «أو» ممدودة","утро — صباح"),
+        AlphabetEntry("ru-f","ru","Ф ф","/f/ مثل ف","фото — صورة"),
+        AlphabetEntry("ru-kh","ru","Х х","/x/ مثل خ","хлеб — خبز"),
+        AlphabetEntry("ru-ts","ru","Ц ц","/ts/ مثل «تس» متصلة","цена — سعر"),
+        AlphabetEntry("ru-ch","ru","Ч ч","/tɕ/ مثل «تش»","час — ساعة"),
+        AlphabetEntry("ru-sha","ru","Ш ш","/ʂ/ مثل ش ثقيلة","школа — مدرسة"),
+        AlphabetEntry("ru-shcha","ru","Щ щ","/ɕː/ «ش» ممدودة ومرققة","щука — سمكة البايك"),
+        AlphabetEntry("ru-hard-sign","ru","Ъ ъ","علامة فصل: لا تُنطق، تفصل الحرف الساكن عن ياء بعده","объект — موقع"),
+        AlphabetEntry("ru-y","ru","Ы ы","/ɨ/ بين «إي» و«أو» مع تفخيم؛ ليست ياءً عادية","сын — ابن"),
+        AlphabetEntry("ru-soft-sign","ru","Ь ь","علامة ترقيق: لا تُنطق، ترقّق الحرف الساكن قبلها","день — يوم"),
+        AlphabetEntry("ru-e","ru","Э э","/e/ «إيه» مفتوحة","это — هذا"),
+        AlphabetEntry("ru-yu","ru","Ю ю","/ju/ «يو»","юг — جنوب"),
+        AlphabetEntry("ru-ya","ru","Я я","/ja/ «يا»","яблоко — تفاحة")
     )
 
     override val units = listOf(
@@ -217,7 +238,7 @@ object RussianA0Content : LanguageContent {
 
     init {
         require(words.size == 48) { "Russian A0 seed must contain exactly 48 vocabulary items" }
-        require(alphabet.size == 12) { "Russian alphabet starter set must contain 12 sound cards" }
+        require(alphabet.size == 33) { "Russian alphabet starter set must contain 12 sound cards" }
         require(units.sumOf { unit -> lessons.filter { it.unitId == unit.id }.sumOf { it.wordEntryIds.size } } == words.size) {
             "Every Russian word must belong to exactly one lesson"
         }

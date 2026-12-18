@@ -65,6 +65,7 @@ import com.linguaforge.R
 import com.linguaforge.ui.theme.LinguaForgeTheme
 import com.linguaforge.ui.frequency.FrequencyPhrasebookScreen
 import com.linguaforge.ui.translate.ConversationTranslatorScreen
+import com.linguaforge.ui.alphabet.AlphabetScreen
 import com.linguaforge.core.content.ExerciseType
 import com.linguaforge.core.content.ExampleSentence
 import com.linguaforge.core.content.PartOfSpeech
@@ -93,6 +94,7 @@ private object Routes {
     const val CONVERSATIONS = "conversations"
     const val CHALLENGE = "challenge"
     const val STATS = "stats"
+    const val ALPHABET = "alphabet"
     const val TRANSLATOR = "translator"
     const val PHRASEBOOK = "phrasebook"
     const val SETTINGS = "settings"
@@ -223,6 +225,14 @@ fun LinguaForgeApp(container: AppContainer) {
                         onLesson = { nav.navigate(Routes.lesson(it)) },
                         speak = { container.textToSpeechController.speak(it) },
                         ttsReady = ttsStatus == TtsStatus.Ready
+                    )
+                }
+                composable(Routes.ALPHABET) {
+                    AlphabetScreen(
+                        language = activeLanguage,
+                        ttsReady = ttsStatus == TtsStatus.Ready,
+                        speak = { container.textToSpeechController.speak(it) },
+                        onBack = { nav.popBackStack() }
                     )
                 }
                 composable(

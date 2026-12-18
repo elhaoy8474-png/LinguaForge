@@ -45,12 +45,32 @@ object KoreanA0Content : LanguageContent {
     )
 
     override val alphabet = listOf(
-        AlphabetEntry("ko-g","ko","ㄱ (기역)","/g/ في بداية المقطع و/k/ في نهايته، قريبة من گ","가방 — حقيبة"),
+        // الحروف الساكنة الأساسية
+        AlphabetEntry("ko-g","ko","ㄱ (기역)","/g/ في بداية المقطع و/k/ في نهايته، قريبة من گ؛ ليست غ","가방 — حقيبة"),
         AlphabetEntry("ko-n","ko","ㄴ (니은)","/n/ مثل ن","나무 — شجرة"),
         AlphabetEntry("ko-d","ko","ㄷ (디귿)","/d/ في البداية و/t/ في النهاية، قريبة من د","도시 — مدينة"),
+        AlphabetEntry("ko-r","ko","ㄹ (리을)","بين الراء واللام؛ ر خفيفة في البداية، ل في النهاية","라면 — نودلز"),
         AlphabetEntry("ko-m","ko","ㅁ (미음)","/m/ مثل م","물 — ماء"),
-        AlphabetEntry("ko-s","ko","ㅅ (시옷)","/s/، وقريبة من ش قبل 이","사람 — إنسان"),
-        AlphabetEntry("ko-ng","ko","ㅇ (이응)","صامت في أول المقطع، و/ŋ/ مثل «نغ» في آخره","안녕 — مرحباً (غير رسمي)")
+        AlphabetEntry("ko-b","ko","ㅂ (비읍)","/b/ في البداية و/p/ في النهاية، قريبة من ب","바다 — بحر"),
+        AlphabetEntry("ko-s","ko","ㅅ (시옷)","/s/، وتقترب من ش قبل 이","사람 — إنسان"),
+        AlphabetEntry("ko-ng","ko","ㅇ (이응)","صامت في أول المقطع، و/ŋ/ «نغ» في آخره","안녕 — مرحباً"),
+        AlphabetEntry("ko-j","ko","ㅈ (지읒)","/tɕ/ بين الجيم المصرية والتش","집 — بيت"),
+        AlphabetEntry("ko-ch","ko","ㅊ (치읓)","«تش» مع نفس قوي","차 — شاي"),
+        AlphabetEntry("ko-k","ko","ㅋ (키읔)","ك مع نفس قوي","커피 — قهوة"),
+        AlphabetEntry("ko-t","ko","ㅌ (티읕)","ت مع نفس قوي","토마토 — طماطم"),
+        AlphabetEntry("ko-p","ko","ㅍ (피읖)","پ مع نفس قوي","포도 — عنب"),
+        AlphabetEntry("ko-h","ko","ㅎ (히읗)","هـ خفيفة، وتكاد تختفي بين حرفين متحركين","하나 — واحد"),
+        // الحركات الأساسية
+        AlphabetEntry("ko-a","ko","ㅏ","فتحة قصيرة «أَ»","아이 — طفل"),
+        AlphabetEntry("ko-ya","ko","ㅑ","«يا»","야구 — بيسبول"),
+        AlphabetEntry("ko-eo","ko","ㅓ","بين الفتحة والضمة، «أو» مفتوحة","어머니 — أم"),
+        AlphabetEntry("ko-yeo","ko","ㅕ","«يو» ممالة نحو الياء","여기 — هنا"),
+        AlphabetEntry("ko-o","ko","ㅗ","«أو» بضم الشفتين","오이 — خيار"),
+        AlphabetEntry("ko-yo","ko","ㅛ","«يو»","요리 — طبخ"),
+        AlphabetEntry("ko-u","ko","ㅜ","«أو» ممدودة","우유 — حليب"),
+        AlphabetEntry("ko-yu","ko","ㅠ","«يو» ممدودة","유리 — زجاج"),
+        AlphabetEntry("ko-eu","ko","ㅡ","بين «إي» و«أو» بلا تدوير الشفتين","그림 — رسم"),
+        AlphabetEntry("ko-i","ko","ㅣ","«إي»","이름 — اسم")
     )
 
     override val units = listOf(
@@ -106,7 +126,7 @@ object KoreanA0Content : LanguageContent {
 
     init {
         require(words.size == 16) { "Korean A0 seed must contain exactly 16 vocabulary items" }
-        require(alphabet.size == 6) { "Korean alphabet starter set must contain 6 sound cards" }
+        require(alphabet.size == 24) { "Korean alphabet starter set must contain 6 sound cards" }
         require(words.all { it.languageCode == languageCode }) { "Every Korean word must carry the ko language code" }
         require(words.map { it.id }.distinct().size == words.size) { "Korean word IDs must be unique" }
         require(units.sumOf { unit -> lessons.filter { it.unitId == unit.id }.sumOf { it.wordEntryIds.size } } == words.size) {

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -103,30 +104,54 @@ fun FrequencyPhrasebookScreen(speak: (languageCode: String, text: String) -> Uni
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             items(phrases, key = { phrase -> phrase.id }) { phrase ->
-                PhraseCard(phrase = phrase, onSpeak = { speak(pack.languageCode, phrase.script) })
+                PhraseCard(
+                    phrase = phrase,
+                    onSpeak = { speak(pack.languageCode, phrase.script) },
+                    onSpeakArabic = { speak("ar", phrase.arabicPronunciation) },
+                    onSpeakExample = {
+                        speak(
+                            pack.languageCode,
+                            phrase.exampleScript.ifBlank { phrase.script }
+                        )
+                    }
+                )
             }
         }
     }
 }
 
 @Composable
-private fun PhraseCard(phrase: FrequencyPhrase, onSpeak: () -> Unit) {
+private fun PhraseCard(
+    phrase: FrequencyPhrase,
+    onSpeak: () -> Unit,
+    onSpeakArabic: () -> Unit,
+    onSpeakExample: () -> Unit
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.End) {
             ForeignLine(phrase.script, MaterialTheme.typography.headlineSmall)
             Text("النطق اللاتيني: ${phrase.romanization}", style = MaterialTheme.typography.bodySmall)
-            Text("بالعربي: ${phrase.arabicPronunciation}", style = MaterialTheme.typography.titleSmall)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("بالعربي: ${phrase.arabicPronunciation}", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.width(6.dp))
+                TextButton(onClick = onSpeakArabic) { Text("🔊") }
+            }
             Text("المعنى: ${phrase.arabicMeaning}", style = MaterialTheme.typography.bodyMedium)
             if (phrase.exampleScript.isNotBlank()) {
                 Spacer(Modifier.height(4.dp))
                 ForeignLine(phrase.exampleScript, MaterialTheme.typography.titleSmall)
                 Text("المثال: ${phrase.exampleArabicMeaning}", style = MaterialTheme.typography.bodySmall)
                 if (phrase.exampleArabicPronunciation.isNotBlank()) {
-                    Text(
-                        "نطق المثال: ${phrase.exampleArabicPronunciation}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "نطق المثال: ${phrase.exampleArabicPronunciation}",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(onClick = onSpeakArabic) { Text("🔊") }
+                    }
                 }
+                TextButton(onClick = onSpeakExample) { Text("🔊 استمع للمثال") }
             }
             if (phrase.usageNoteArabic.isNotBlank()) {
                 Text(phrase.usageNoteArabic, style = MaterialTheme.typography.bodySmall)
