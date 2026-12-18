@@ -219,6 +219,16 @@ class SpeechRecognitionController(context: Context) {
         runCatching { recognizer?.cancel() }
     }
 
+    /**
+     * Stops the current turn without destroying the recogniser, so the next turn can
+     * start immediately. The translator calls this when the speaker lets go.
+     */
+    fun stop() {
+        pendingCallback = null
+        cancel()
+        if (_state.value is SpeechInputState.Listening) emit(SpeechInputState.Idle)
+    }
+
     fun release() {
         cancel()
         destroyRecognizer()
