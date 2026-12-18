@@ -20,7 +20,10 @@ data class UserSettings(
     val dailyGoal: Int = 10,
     val reminderEnabled: Boolean = false,
     val reminderTime: String = "20:00",
-    val volumeBoost: Float = 1.0f
+    val volumeBoost: Float = 1.0f,
+    /** Azure Speech key and region for the online pronunciation assessment. Blank = off. */
+    val azureKey: String = "",
+    val azureRegion: String = ""
 )
 
 class UserSettingsRepository(private val context: Context) {
@@ -32,6 +35,8 @@ class UserSettingsRepository(private val context: Context) {
         val reminderEnabled = booleanPreferencesKey("reminder_enabled")
         val reminderTime = stringPreferencesKey("reminder_time")
         val volumeBoost = intPreferencesKey("volume_boost_percent")
+        val azureKey = stringPreferencesKey("azure_speech_key")
+        val azureRegion = stringPreferencesKey("azure_speech_region")
     }
 
     val settings: Flow<UserSettings> = context.settingsDataStore.data.map { preferences ->
@@ -44,7 +49,9 @@ class UserSettingsRepository(private val context: Context) {
             dailyGoal = (preferences[Keys.dailyGoal] ?: 10).coerceIn(5, 60),
             reminderEnabled = preferences[Keys.reminderEnabled] ?: false,
             reminderTime = preferences[Keys.reminderTime] ?: "20:00",
-            volumeBoost = (preferences[Keys.volumeBoost] ?: 100) / 100f
+            volumeBoost = (preferences[Keys.volumeBoost] ?: 100) / 100f,
+            azureKey = preferences[Keys.azureKey].orEmpty(),
+            azureRegion = preferences[Keys.azureRegion].orEmpty()
         )
     }
 
@@ -71,6 +78,14 @@ class UserSettingsRepository(private val context: Context) {
     suspend fun setVolumeBoost(factor: Float) {
         require(factor in 1.0f..3.0f)
         context.settingsDataStore.edit { it[Keys.volumeBoost] = (factor * 100).toInt() }
+    }
+
+    /** Stored on the device only. Blank key turns the online assessment off. */
+    suspend fun setAzure(key: String, region: String) {
+        context.settingsDataStore.edit {
+            it[Keys.azureKey] = key.trim()
+            it[Keys.azureRegion] = region.trim()
+        }
     }
 
     suspend fun setReminder(enabled: Boolean, time: String) {

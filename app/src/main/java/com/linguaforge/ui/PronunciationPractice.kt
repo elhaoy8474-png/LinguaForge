@@ -43,7 +43,13 @@ import com.linguaforge.core.learning.PronunciationCoach
 import com.linguaforge.core.learning.PronunciationVerdict
 import com.linguaforge.core.speech.SpeechFailureReason
 import com.linguaforge.core.speech.SpeechInputState
+import com.linguaforge.core.speech.AssessmentFeedback
+import com.linguaforge.core.speech.AssessmentResult
 import com.linguaforge.core.speech.SpeechRecognitionController
+import com.linguaforge.core.speech.VoiceRecorder
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import java.io.File
 
 enum class MicPermissionState { GRANTED, ASKABLE, BLOCKED }
 
@@ -142,12 +148,17 @@ fun PronunciationPractice(
     controller: SpeechRecognitionController,
     ttsReady: Boolean,
     speak: (String, Float) -> Boolean,
-    onVerdict: (PronunciationVerdict?) -> Unit = {}
+    onVerdict: (PronunciationVerdict?) -> Unit = {},
+    recorder: VoiceRecorder? = null,
+    assess: (suspend (File, String) -> AssessmentResult?)? = null
 ) {
     val speechState by controller.state.collectAsState()
     val (permission, requestPermission) = rememberMicPermission()
     val context = LocalContext.current
     var verdict by remember(word.id) { mutableStateOf<PronunciationVerdict?>(null) }
+    var assessment by remember(word.id) { mutableStateOf<AssessmentResult?>(null) }
+    var assessing by remember(word.id) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(word.id) {
         verdict = null
@@ -241,10 +252,49 @@ fun PronunciationPractice(
             }
 
             Text(
-                PronunciationCoach.LIMITS_ARABIC,
+                if (assess == null) PronunciationCoach.LIMITS_ARABIC else ONLINE_HINT,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+
+            if (assessing) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.height(18.dp))
+                    Text("  جاري تقييم الصوت…")
+                }
+            }
+            assessment?.let { result ->
+                Spacer(Modifier.height(8.dp))
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.fillMaxWidth().padding(12.dp), horizontalAlignment = Alignment.End) {
+                        Text("تقييم الصوت", style = MaterialTheme.typography.titleMedium)
+                        Text(AssessmentFeedback.arabic(result, languageTag))
+                        TextButton(onClick = { assessment = null }) { Text("إخفاء") }
+                    }
+                }
+            }
         }
     }
+
+    if (recorder != null) {
+        SelfCompareCard(
+            recorder = recorder,
+            playReference = { speak(word.original, 1.0f) },
+            ttsReady = ttsReady,
+            onRecorded = { file ->
+                assessment = null
+                if (file != null && assess != null) {
+                    assessing = true
+                    scope.launch {
+                        val result = runCatching { assess.invoke(file, word.original) }.getOrNull()
+                        assessment = result
+                        assessing = false
+                    }
+                }
+            }
+        )
+    }
 }
+
+private const val ONLINE_HINT =
+    "التقييم ده من خدمة أونلاين على الصوت نفسه، بدرجة لكل صوت. لو الإنترنت قطع أو المفتاح مش متسجل، التطبيق بيرجع للتقدير التقريبي ومش بيوقف الدرس."

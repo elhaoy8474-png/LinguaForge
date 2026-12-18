@@ -82,7 +82,9 @@ import com.linguaforge.core.learning.LessonSession
 import com.linguaforge.core.learning.LessonAnswerResult
 import com.linguaforge.core.learning.PronunciationCoach
 import com.linguaforge.core.speech.TtsStatus
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.rememberCoroutineScope
 import java.time.LocalDate
 
@@ -175,6 +177,25 @@ fun LinguaForgeApp(container: AppContainer) {
     LaunchedEffect(settings.volumeBoost) {
         container.textToSpeechController.setBoost(settings.volumeBoost)
     }
+
+    // The online assessment exists only when a key is set. With no key, every screen keeps
+    // the on-device approximate comparison and says so; nothing waits on the network.
+    val assessPhrase: (suspend (java.io.File, String) -> com.linguaforge.core.speech.AssessmentResult?)? =
+        if (settings.azureKey.isNotBlank() && settings.azureRegion.isNotBlank()) {
+            { file, reference ->
+                withContext(Dispatchers.IO) {
+                    container.pronunciationAssessment.assess(
+                        wav = file,
+                        languageTag = activeLanguage.speechLocaleTag,
+                        referenceText = reference,
+                        key = settings.azureKey,
+                        region = settings.azureRegion
+                    )
+                }
+            }
+        } else {
+            null
+        }
 
     LinguaForgeTheme(darkTheme = settings.darkTheme) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -279,7 +300,9 @@ fun LinguaForgeApp(container: AppContainer) {
                             speechController = container.speechRecognitionController,
                             ttsReady = ttsStatus == TtsStatus.Ready,
                             speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
-                            speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) }
+                            speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) },
+                            recorder = container.voiceRecorder,
+                            assess = assessPhrase
                         )
                     }
                 }
@@ -299,7 +322,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
                         speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) },
                         ttsReady = ttsStatus == TtsStatus.Ready,
-                        controller = container.speechRecognitionController
+                        controller = container.speechRecognitionController,
+                        recorder = container.voiceRecorder,
+                        assess = assessPhrase
                     )
                 }
                 composable(Routes.STAGE_EARS) {
@@ -331,7 +356,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         speechController = container.speechRecognitionController,
                         ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
-                        speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) }
+                        speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) },
+                        recorder = container.voiceRecorder,
+                        assess = assessPhrase
                     )
                 }
                 composable(Routes.RESULT) {
@@ -349,7 +376,9 @@ fun LinguaForgeApp(container: AppContainer) {
                         speechController = container.speechRecognitionController,
                         ttsReady = ttsStatus == TtsStatus.Ready,
                         speak = { text, rate -> container.textToSpeechController.speak(text, rate) },
-                        speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) }
+                        speakArabic = { text -> container.textToSpeechController.speakIn("ar", text) },
+                        recorder = container.voiceRecorder,
+                        assess = assessPhrase
                     )
                 }
                 composable(Routes.REVIEW) {
@@ -431,7 +460,10 @@ fun LinguaForgeApp(container: AppContainer) {
                         onVolumeBoost = { scope.launch { container.settingsRepository.setVolumeBoost(it) } },
                         translationModels = translationModels,
                         onDownloadModel = { container.offlineModelManager.download(it) },
-                        onDeleteModel = { container.offlineModelManager.delete(it) }
+                        onDeleteModel = { container.offlineModelManager.delete(it) },
+                        azureKey = settings.azureKey,
+                        azureRegion = settings.azureRegion,
+                        onSaveAzure = { key, region -> scope.launch { container.settingsRepository.setAzure(key, region) } }
                     )
                 }
                 composable(Routes.TRANSLATOR) {
@@ -590,7 +622,9 @@ private fun LessonScreen(
     speechController: com.linguaforge.core.speech.SpeechRecognitionController,
     ttsReady: Boolean,
     speak: (String, Float) -> Boolean,
-    speakArabic: (String) -> Boolean = { false }
+    speakArabic: (String) -> Boolean = { false },
+    recorder: com.linguaforge.core.speech.VoiceRecorder? = null,
+    assess: (suspend (java.io.File, String) -> com.linguaforge.core.speech.AssessmentResult?)? = null
 ) {
     val lesson = language.lessonById(lessonId)
     if (lesson == null) {
@@ -744,7 +778,9 @@ private fun LessonScreen(
                             controller = speechController,
                             ttsReady = ttsReady,
                             speak = speak,
-                            onVerdict = { verdict -> pronunciationScore = verdict?.score ?: -1 }
+                            onVerdict = { verdict -> pronunciationScore = verdict?.score ?: -1 },
+                            recorder = recorder,
+                            assess = assess
                         )
                     }
                 }
@@ -791,7 +827,9 @@ private fun WordScreen(
     speechController: com.linguaforge.core.speech.SpeechRecognitionController,
     ttsReady: Boolean,
     speak: (String, Float) -> Boolean,
-    speakArabic: (String) -> Boolean = { false }
+    speakArabic: (String) -> Boolean = { false },
+    recorder: com.linguaforge.core.speech.VoiceRecorder? = null,
+    assess: (suspend (java.io.File, String) -> com.linguaforge.core.speech.AssessmentResult?)? = null
 ) {
     val word = words.firstOrNull { it.id == wordId }
     Page(word?.primaryMeaning ?: "الكلمة غير موجودة") {
@@ -815,7 +853,9 @@ private fun WordScreen(
                 languageTag = language.speechLocaleTag,
                 controller = speechController,
                 ttsReady = ttsReady,
-                speak = speak
+                speak = speak,
+                recorder = recorder,
+                assess = assess
             )
             Text("ملاحظة ثقافية: ${word.culturalNote}")
             Text("خطأ شائع: ${word.commonArabicSpeakerMistake}")
@@ -1059,11 +1099,16 @@ private fun SettingsScreen(
     onVolumeBoost: (Float) -> Unit,
     translationModels: List<com.linguaforge.core.translate.TranslationModelInfo>,
     onDownloadModel: (String) -> Unit,
-    onDeleteModel: (String) -> Unit
+    onDeleteModel: (String) -> Unit,
+    azureKey: String,
+    azureRegion: String,
+    onSaveAzure: (String, String) -> Unit
 ) {
     var reminderTimeInput by rememberSaveable { mutableStateOf(reminderTime) }
     var notificationMessage by rememberSaveable { mutableStateOf("") }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
+    var azureKeyInput by rememberSaveable { mutableStateOf(azureKey) }
+    var azureRegionInput by rememberSaveable { mutableStateOf(azureRegion) }
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) onReminder(true, reminderTimeInput)
@@ -1161,6 +1206,28 @@ private fun SettingsScreen(
         }) { Text(if (reminderEnabled) "إيقاف التذكير" else "تفعيل التذكير") }
         if (notificationMessage.isNotBlank()) Text(notificationMessage, color = MaterialTheme.colorScheme.error)
         Text("يمكن تغيير وقت التذكير ثم تفعيله مجدداً لحفظ الموعد الجديد.")
+        Text("تقييم النطق أونلاين (اختياري)")
+        Text(
+            "من غير مفتاح، التطبيق بيقارن اللي المحرك سمعه بالكلمة وبيقول تقدير تقريبي. " +
+                "لو حطيت مفتاح Azure Speech، التطبيق بيقيّم الصوت نفسه بدرجة لكل صوت ويقول الصوت اللي طلع غلط. " +
+                "المفتاح بيتحفظ على الجهاز بس، والتطبيق مش بيوقف أي درس لو النت قطع."
+        )
+        OutlinedTextField(
+            value = azureKeyInput,
+            onValueChange = { azureKeyInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("مفتاح Azure Speech") },
+            singleLine = true
+        )
+        OutlinedTextField(
+            value = azureRegionInput,
+            onValueChange = { azureRegionInput = it },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("المنطقة، مثل westeurope") },
+            singleLine = true
+        )
+        Button(onClick = { onSaveAzure(azureKeyInput, azureRegionInput) }) { Text("حفظ المفتاح") }
+        Text(if (azureKey.isBlank()) "الحالة: التقدير التقريبي على الجهاز." else "الحالة: التقييم الأونلاين مفعّل (${azureRegion}).")
         TextButton(onClick = { showResetDialog = true }) { Text("إعادة تعيين تقدم هذه اللغة") }
     }
     if (showResetDialog) {

@@ -33,7 +33,13 @@ import com.linguaforge.core.content.frequency.FrequencyContent
 import com.linguaforge.core.learning.PronunciationBand
 import com.linguaforge.core.learning.PronunciationCoach
 import com.linguaforge.core.speech.SpeechInputState
+import com.linguaforge.core.speech.AssessmentFeedback
+import com.linguaforge.core.speech.AssessmentResult
 import com.linguaforge.core.speech.SpeechRecognitionController
+import com.linguaforge.core.speech.VoiceRecorder
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import java.io.File
 import kotlin.random.Random
 
 /**
@@ -65,7 +71,9 @@ internal fun ListenSpeakScreen(
     speak: (String, Float) -> Boolean,
     speakArabic: (String) -> Boolean,
     ttsReady: Boolean,
-    controller: SpeechRecognitionController
+    controller: SpeechRecognitionController,
+    recorder: VoiceRecorder? = null,
+    assess: (suspend (File, String) -> AssessmentResult?)? = null
 ) {
     val items = remember(languageCode) {
         FrequencyContent.byLanguage(languageCode)?.phrases.orEmpty().map { phrase ->
@@ -92,6 +100,9 @@ internal fun ListenSpeakScreen(
     var index by rememberSaveable(languageCode) { mutableIntStateOf(0) }
     var revealed by rememberSaveable(languageCode) { mutableStateOf(false) }
     var verdictText by rememberSaveable(languageCode) { mutableStateOf("") }
+    var assessment by rememberSaveable(languageCode) { mutableStateOf<AssessmentResult?>(null) }
+    var assessing by remember(languageCode) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     val speechState by controller.state.collectAsState()
     val (permission, requestPermission) = rememberMicPermission()
     val context = LocalContext.current
@@ -223,6 +234,32 @@ internal fun ListenSpeakScreen(
                         revealed = false
                         index += 1
                     }) { Text("تخطي") }
+                }
+            }
+        }
+        if (recorder != null) {
+            SelfCompareCard(
+                recorder = recorder,
+                playReference = { speak(current.script, 1.0f) },
+                ttsReady = ttsReady,
+                onRecorded = { file ->
+                    assessment = null
+                    if (file != null && assess != null) {
+                        assessing = true
+                        scope.launch {
+                            assessment = runCatching { assess.invoke(file, current.script) }.getOrNull()
+                            assessing = false
+                        }
+                    }
+                }
+            )
+        }
+        if (assessing) Text("جاري تقييم الصوت…")
+        assessment?.let { result ->
+            Card(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(14.dp), horizontalAlignment = Alignment.End) {
+                    Text("تقييم الصوت", style = MaterialTheme.typography.titleMedium)
+                    Text(AssessmentFeedback.arabic(result, displayNameArabic))
                 }
             }
         }

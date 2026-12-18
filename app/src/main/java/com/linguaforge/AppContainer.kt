@@ -23,6 +23,8 @@ class AppContainer(context: Context) {
     val settingsRepository = UserSettingsRepository(context)
     val textToSpeechController = TextToSpeechController(context)
     val speechRecognitionController = SpeechRecognitionController(context)
+    val voiceRecorder = com.linguaforge.core.speech.VoiceRecorder(context)
+    val pronunciationAssessment = com.linguaforge.core.speech.PronunciationAssessmentClient()
     val offlineModelManager = OfflineModelManager(context)
     val packManager = PackManager(context)
 
