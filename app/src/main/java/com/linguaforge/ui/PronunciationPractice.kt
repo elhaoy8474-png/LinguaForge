@@ -281,6 +281,7 @@ fun PronunciationPractice(
             recorder = recorder,
             playReference = { speak(word.original, 1.0f) },
             ttsReady = ttsReady,
+            sendsToMicrosoft = assess != null,
             onRecorded = { file ->
                 assessment = null
                 if (file != null && assess != null) {

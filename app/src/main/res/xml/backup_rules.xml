@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The settings DataStore holds the optional Azure Speech key. It must never ride along in
+  a device or cloud backup, so the whole DataStore directory is excluded here and in
+  data_extraction_rules.xml (API 31+). Losing the other preferences in a restore is the
+  acceptable side of that trade.
+-->
+<full-backup-content>
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>

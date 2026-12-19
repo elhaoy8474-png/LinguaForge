@@ -242,6 +242,7 @@ internal fun ListenSpeakScreen(
                 recorder = recorder,
                 playReference = { speak(current.script, 1.0f) },
                 ttsReady = ttsReady,
+                sendsToMicrosoft = assess != null,
                 onRecorded = { file ->
                     assessment = null
                     if (file != null && assess != null) {

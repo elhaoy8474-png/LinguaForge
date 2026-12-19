@@ -1107,7 +1107,8 @@ private fun SettingsScreen(
     var reminderTimeInput by rememberSaveable { mutableStateOf(reminderTime) }
     var notificationMessage by rememberSaveable { mutableStateOf("") }
     var showResetDialog by rememberSaveable { mutableStateOf(false) }
-    var azureKeyInput by rememberSaveable { mutableStateOf(azureKey) }
+    // The saved key is never shown back, so the field always starts empty: it takes a new key.
+    var azureKeyInput by rememberSaveable { mutableStateOf("") }
     var azureRegionInput by rememberSaveable { mutableStateOf(azureRegion) }
     val context = LocalContext.current
     val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -1216,8 +1217,12 @@ private fun SettingsScreen(
             value = azureKeyInput,
             onValueChange = { azureKeyInput = it },
             modifier = Modifier.fillMaxWidth(),
-            label = { Text("مفتاح Azure Speech") },
-            singleLine = true
+            label = { Text("مفتاح Azure Speech (الصق مفتاحاً جديداً)") },
+            singleLine = true,
+            visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
+            keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
+                keyboardType = androidx.compose.ui.text.input.KeyboardType.Password
+            )
         )
         OutlinedTextField(
             value = azureRegionInput,
@@ -1226,8 +1231,29 @@ private fun SettingsScreen(
             label = { Text("المنطقة، مثل westeurope") },
             singleLine = true
         )
-        Button(onClick = { onSaveAzure(azureKeyInput, azureRegionInput) }) { Text("حفظ المفتاح") }
-        Text(if (azureKey.isBlank()) "الحالة: التقدير التقريبي على الجهاز." else "الحالة: التقييم الأونلاين مفعّل (${azureRegion}).")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = {
+                    if (azureKeyInput.isNotBlank()) {
+                        onSaveAzure(azureKeyInput, azureRegionInput)
+                        azureKeyInput = ""
+                    }
+                },
+                enabled = azureKeyInput.isNotBlank()
+            ) { Text("حفظ المفتاح") }
+            OutlinedButton(onClick = {
+                onSaveAzure("", "")
+                azureKeyInput = ""
+                azureRegionInput = ""
+            }) { Text("مسح المفتاح") }
+        }
+        Text(
+            if (azureKey.isBlank()) {
+                "الحالة: مفيش مفتاح محفوظ — التقدير التقريبي على الجهاز."
+            } else {
+                "الحالة: مفتاح محفوظ على الجهاز (${azureRegion}) ومش بيظهر تاني بعد الحفظ. التقييم الأونلاين شغّال."
+            }
+        )
         TextButton(onClick = { showResetDialog = true }) { Text("إعادة تعيين تقدم هذه اللغة") }
     }
     if (showResetDialog) {

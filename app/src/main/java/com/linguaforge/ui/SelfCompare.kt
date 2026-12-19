@@ -38,6 +38,7 @@ internal fun SelfCompareCard(
     recorder: VoiceRecorder,
     playReference: () -> Boolean,
     ttsReady: Boolean,
+    sendsToMicrosoft: Boolean = false,
     onRecorded: (File?) -> Unit = {}
 ) {
     var recorded by remember { mutableStateOf<File?>(null) }
@@ -123,7 +124,14 @@ internal fun SelfCompareCard(
                 Text(note, style = MaterialTheme.typography.bodySmall)
             }
             Text(
-                "التسجيل بيتحفظ مؤقتاً على الجهاز وبيتمسح لوحده بعد فترة. التطبيق مش بيرفعه لأي مكان.",
+                if (sendsToMicrosoft) {
+                    "التسجيل بيتحفظ مؤقتاً على الجهاز. وبما إن فيه مفتاح Azure محفوظ، تسجيل العبارة دي " +
+                        "ونص العبارة بيتبعتوا لخدمة Microsoft عشان التقييم، وبيتمسحوا من الجهاز بعد كده. " +
+                        "لو مسحت المفتاح من الإعدادات، مفيش حاجة بتتبعت."
+                } else {
+                    "التسجيل بيتحفظ مؤقتاً على الجهاز وبيتمسح لوحده بعد فترة، ومفيش مفتاح محفوظ " +
+                        "فالتطبيق مش بيبعت التسجيل لأي مكان."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
