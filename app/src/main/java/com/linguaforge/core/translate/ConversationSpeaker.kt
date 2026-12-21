@@ -21,6 +21,24 @@ class ConversationSpeaker(context: Context) : TextToSpeech.OnInitListener {
     val ready: StateFlow<Boolean> = mutableReady.asStateFlow()
     private val queued = mutableListOf<Pair<String, String>>()
 
+    /** Called when an utterance actually finishes, so the turn can leave SPEAKING. */
+    private val completion = mutableMapOf<String, () -> Unit>()
+
+    init {
+        engine.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) = Unit
+
+            override fun onDone(utteranceId: String?) {
+                utteranceId?.let { completion.remove(it) }?.invoke()
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                utteranceId?.let { completion.remove(it) }?.invoke()
+            }
+        })
+    }
+
     override fun onInit(status: Int) {
         if (status != TextToSpeech.SUCCESS) {
             mutableReady.value = false
@@ -32,7 +50,7 @@ class ConversationSpeaker(context: Context) : TextToSpeech.OnInitListener {
         pending.forEach { (localeTag, text) -> speak(localeTag, text) }
     }
 
-    fun speak(localeTag: String, text: String): Boolean {
+    fun speak(localeTag: String, text: String, onDone: (() -> Unit)? = null): Boolean {
         if (text.isBlank()) return false
         if (!mutableReady.value) {
             queued += localeTag to text
@@ -47,16 +65,21 @@ class ConversationSpeaker(context: Context) : TextToSpeech.OnInitListener {
         } else {
             locale
         }
-        return engine.speak(
-            text,
-            TextToSpeech.QUEUE_FLUSH,
-            null,
-            "linguaforge-conversation-${System.nanoTime()}"
-        ) == TextToSpeech.SUCCESS
+        val id = "linguaforge-conversation-" + System.nanoTime()
+        if (onDone != null) completion[id] = onDone
+        val started = engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) == TextToSpeech.SUCCESS
+        if (!started) {
+            completion.remove(id)?.invoke()
+        }
+        return started
     }
 
     fun stop() {
         runCatching { engine.stop() }
+        // A stopped utterance never reports done, so the turn must not stay in SPEAKING.
+        val pending = completion.values.toList()
+        completion.clear()
+        pending.forEach { runCatching { it.invoke() } }
     }
 
     fun shutdown() {

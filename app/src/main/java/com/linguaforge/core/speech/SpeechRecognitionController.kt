@@ -48,6 +48,8 @@ sealed interface SpeechInputResult {
 sealed interface SpeechInputState {
     data object Idle : SpeechInputState
     data object Listening : SpeechInputState
+    /** Words recognised so far, before the speaker finishes. */
+    data class Partial(val text: String) : SpeechInputState
     data class Heard(val text: String) : SpeechInputState
     data class Failed(val reason: SpeechFailureReason) : SpeechInputState
 }
@@ -130,7 +132,15 @@ class SpeechRecognitionController(context: Context) {
         override fun onBufferReceived(buffer: ByteArray?) = Unit
         override fun onEndOfSpeech() = Unit
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
-        override fun onPartialResults(partialResults: Bundle?) = Unit
+        override fun onPartialResults(partialResults: Bundle?) {
+            if (!listening) return
+            val text = partialResults
+                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                ?.firstOrNull()
+                ?.takeIf { it.isNotBlank() }
+                ?: return
+            emit(SpeechInputState.Partial(text))
+        }
 
         override fun onError(error: Int) {
             finish()
@@ -240,7 +250,13 @@ class SpeechRecognitionController(context: Context) {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, appContext.packageName)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+            // Advisory only: many recognisers ignore these, and the ones that honour them
+            // read them as a hint. A conversation turn needs the recogniser to wait for a
+            // natural pause instead of cutting him off mid-sentence.
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500L)
+            putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 800L)
             putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, recognizesOffline)
         }
 

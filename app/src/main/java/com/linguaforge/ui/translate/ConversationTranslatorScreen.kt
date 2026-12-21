@@ -147,6 +147,29 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
                 }
             }
 
+            item {
+                state.partial?.let { partial ->
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+                            Text("بتتكلم…", style = MaterialTheme.typography.labelSmall)
+                            ForeignLine(partial + "…", MaterialTheme.typography.titleMedium)
+                        }
+                    }
+                }
+                state.speaking?.let { side ->
+                    Text(
+                        if (side == ConversationSide.MINE) "بيقرأ الترجمة للطرف الآخر…" else "بيقرأ الترجمة بالعربي…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            }
+
             item { HorizontalDivider(Modifier.padding(vertical = 4.dp)) }
 
             if (state.turns.isEmpty()) {
@@ -159,7 +182,11 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
                 }
             } else {
                 items(state.turns, key = { turn -> turn.id }) { turn ->
-                    TurnCard(turn = turn, onReplay = { viewModel.replay(turn) })
+                    TurnCard(
+                        turn = turn,
+                        onReplay = { viewModel.replay(turn) },
+                        onRetranslate = { viewModel.retranslate(turn) }
+                    )
                 }
             }
 
@@ -197,7 +224,8 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
                 label = if (state.listening == ConversationSide.MINE) "أستمع إليك…" else "🎙 أتحدث أنا",
                 language = state.myLanguage,
                 busy = state.listening == ConversationSide.MINE || state.translating == ConversationSide.MINE,
-                enabled = !state.sameLanguageSelected(),
+                enabled = !state.sameLanguageSelected() &&
+                    (state.idle() || state.listening == ConversationSide.MINE),
                 onClick = {
                     if (state.listening == ConversationSide.MINE) viewModel.stopListening()
                     else talk(ConversationSide.MINE)
@@ -209,7 +237,8 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
                 language = state.theirLanguage,
                 busy = state.listening == ConversationSide.THEIRS ||
                     state.translating == ConversationSide.THEIRS,
-                enabled = !state.sameLanguageSelected(),
+                enabled = !state.sameLanguageSelected() &&
+                    (state.idle() || state.listening == ConversationSide.THEIRS),
                 onClick = {
                     if (state.listening == ConversationSide.THEIRS) viewModel.stopListening()
                     else talk(ConversationSide.THEIRS)
@@ -359,7 +388,7 @@ private fun ModelStatusRow(language: TranslationLanguage, state: LanguageModelSt
 }
 
 @Composable
-private fun TurnCard(turn: ConversationTurn, onReplay: () -> Unit) {
+private fun TurnCard(turn: ConversationTurn, onReplay: () -> Unit, onRetranslate: () -> Unit) {
     val mine = turn.side == ConversationSide.MINE
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -380,7 +409,10 @@ private fun TurnCard(turn: ConversationTurn, onReplay: () -> Unit) {
             ForeignLine(turn.sourceText, MaterialTheme.typography.titleMedium)
             Text("⬇", style = MaterialTheme.typography.labelSmall)
             ForeignLine(turn.translatedText, MaterialTheme.typography.titleMedium)
-            TextButton(onClick = onReplay) { Text("🔊 إعادة النطق") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = onReplay) { Text("🔊 إعادة النطق") }
+                TextButton(onClick = onRetranslate) { Text("أعد الترجمة") }
+            }
         }
     }
 }

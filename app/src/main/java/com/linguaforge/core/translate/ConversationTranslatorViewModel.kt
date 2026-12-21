@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.linguaforge.core.speech.SpeechInputResult
+import com.linguaforge.core.speech.SpeechInputState
 import com.linguaforge.core.speech.SpeechRecognitionController
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +42,10 @@ data class ConversationTranslatorUiState(
     val modelStates: Map<String, LanguageModelState> = emptyMap(),
     val listening: ConversationSide? = null,
     val translating: ConversationSide? = null,
+    /** Set while the app is speaking a translation; the mic stays closed until it ends. */
+    val speaking: ConversationSide? = null,
+    /** Words recognised so far, shown live while he is still talking. */
+    val partial: String? = null,
     val manualInput: String = "",
     val statusMessage: String? = null,
     val statusIsError: Boolean = false,
@@ -58,6 +63,9 @@ data class ConversationTranslatorUiState(
         if (side == ConversationSide.MINE) myLanguage else theirLanguage
 
     fun sameLanguageSelected(): Boolean = myLanguage.code == theirLanguage.code
+
+    /** True when no turn owns the audio, so a new turn may start. */
+    fun idle(): Boolean = listening == null && translating == null && speaking == null
 }
 
 class ConversationTranslatorViewModel(
@@ -80,6 +88,18 @@ class ConversationTranslatorViewModel(
                 mutableState.update { it.copy(onDevice = report) }
             }
         }
+        viewModelScope.launch {
+            recognizer.state.collect { speechState ->
+                when (speechState) {
+                    is SpeechInputState.Partial ->
+                        mutableState.update {
+                            if (it.listening != null) it.copy(partial = speechState.text) else it
+                        }
+                    SpeechInputState.Listening -> Unit
+                    else -> mutableState.update { if (it.partial != null) it.copy(partial = null) else it }
+                }
+            }
+        }
         recognizer.refreshOnDeviceReport(
             listOf(
                 mutableState.value.myLanguage.speechLocale,
@@ -92,6 +112,7 @@ class ConversationTranslatorViewModel(
     val state: StateFlow<ConversationTranslatorUiState> = mutableState.asStateFlow()
 
     private var nextTurnId = 0L
+    private var coolingDown = false
     private var prepareJob: Job? = null
 
     init {
@@ -138,7 +159,17 @@ class ConversationTranslatorViewModel(
     }
 
     fun startListening(side: ConversationSide) {
-        if (mutableState.value.listening != null) return
+        val current = mutableState.value
+        // One turn owns the audio at a time. A tap from the other side while a turn is
+        // running is refused with a reason rather than queued: a queued recording starts
+        // when the speaker is not expecting it.
+        if (!current.idle() || coolingDown) {
+            val busySide = current.listening ?: current.translating ?: current.speaking
+            if (busySide != null && busySide != side) {
+                showError("استنى لما الجملة الحالية تخلص.")
+            }
+            return
+        }
         val language = mutableState.value.languageFor(side)
         mutableState.update { it.copy(listening = side, statusMessage = null, statusIsError = false) }
         val started = recognizer.startForLanguage(language.speechLocale) { result ->
@@ -151,7 +182,7 @@ class ConversationTranslatorViewModel(
 
     fun stopListening() {
         recognizer.stop()
-        mutableState.update { it.copy(listening = null) }
+        mutableState.update { it.copy(listening = null, partial = null) }
     }
 
     fun replay(turn: ConversationTurn) {
@@ -194,6 +225,11 @@ class ConversationTranslatorViewModel(
         else -> "تعذر التعرف على الكلام (رمز $errorCode). يمكنك كتابة الجملة بدلاً من ذلك."
     }
 
+    /** Re-runs a turn from the text already recognised, without asking him to speak again. */
+    fun retranslate(turn: ConversationTurn) {
+        handleUtterance(turn.side, turn.sourceText)
+    }
+
     private fun handleUtterance(side: ConversationSide, text: String) {
         val current = mutableState.value
         val source = current.languageFor(side)
@@ -202,7 +238,18 @@ class ConversationTranslatorViewModel(
             showError("اختر لغتين مختلفتين للترجمة.")
             return
         }
-        mutableState.update { it.copy(translating = side, statusMessage = null, statusIsError = false) }
+        // The recogniser is free to hand back English or a transliteration; translating
+        // that would produce a confident wrong turn, which is worse than asking again.
+        if (!ScriptCheck.looksLike(text, source.code)) {
+            mutableState.update { it.copy(listening = null, partial = null) }
+            showError(
+                "الكلام اللي اتسمع مش باللغة المختارة. اتكلم بجملة كاملة باللغة الصح، أو اكتبها بالأسفل."
+            )
+            return
+        }
+        mutableState.update {
+            it.copy(translating = side, listening = null, partial = null, statusMessage = null, statusIsError = false)
+        }
         viewModelScope.launch {
             when (val result = engine.translate(text, source.code, target.code)) {
                 is TranslationResult.Success -> {
@@ -215,9 +262,9 @@ class ConversationTranslatorViewModel(
                         targetLanguageCode = target.code
                     )
                     mutableState.update {
-                        it.copy(turns = it.turns + turn, translating = null, listening = null)
+                        it.copy(turns = it.turns + turn, translating = null, listening = null, partial = null)
                     }
-                    speaker.speak(target.ttsLocale, result.text)
+                    speakTurn(side, target.ttsLocale, result.text)
                 }
                 is TranslationResult.Failure -> {
                     mutableState.update { it.copy(translating = null) }
@@ -231,6 +278,26 @@ class ConversationTranslatorViewModel(
                 }
             }
         }
+    }
+
+    /**
+     * Speaks the translation and holds the turn in SPEAKING until the utterance really
+     * finishes, then waits 350 ms before any mic opens again: with the 300% boost the
+     * speaker is loud enough that the tail of the sentence would otherwise be recorded as
+     * the next turn.
+     */
+    private fun speakTurn(side: ConversationSide, localeTag: String, text: String) {
+        mutableState.update { it.copy(speaking = side) }
+        val finished = {
+            mutableState.update { if (it.speaking == side) it.copy(speaking = null) else it }
+            coolingDown = true
+            viewModelScope.launch {
+                kotlinx.coroutines.delay(350)
+                coolingDown = false
+            }
+        }
+        val started = speaker.speak(localeTag, text) { finished() }
+        if (!started) finished()
     }
 
     private fun prepareModels() {
