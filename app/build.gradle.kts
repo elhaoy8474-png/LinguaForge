@@ -18,8 +18,8 @@ android {
         applicationId = "com.linguaforge"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "0.9.0"
+        versionCode = 9
+        versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Only arm64-v8a: ML Kit ships libtranslate_jni.so for four ABIs (59.8 MB uncompressed)
         // and this app only needs the one his phone runs.

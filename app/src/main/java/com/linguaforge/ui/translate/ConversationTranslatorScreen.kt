@@ -79,13 +79,15 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp)) {
+    var showMicDetails by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 8.dp)) {
         Text("المترجم الحواري", style = MaterialTheme.typography.headlineSmall)
         Text(
             "تختار لغتين، ثم يتحدث كل واحد بلغته والتطبيق يترجم له كتابةً ويقرأ الترجمة بصوت.",
             style = MaterialTheme.typography.bodySmall
         )
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
 
         LanguagePicker(
             title = "لغتي أنا",
@@ -99,7 +101,7 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
         )
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = viewModel::swapLanguages) { Text("⇄ تبديل اللغتين") }
@@ -107,75 +109,87 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
             TextButton(onClick = viewModel::clearConversation) { Text("مسح المحادثة") }
         }
 
-        ModelStatusRow(state.myLanguage, state.modelState(state.myLanguage.code))
+        MicStatusLine(
+            systemAvailable = state.systemRecognitionAvailable,
+            offlineCapable = state.micOfflineCapable,
+            report = state.onDevice,
+            expanded = showMicDetails,
+            onToggle = { showMicDetails = !showMicDetails }
+        )
 
-        OfflineMicNote(visible = !state.micOfflineCapable)
-        Spacer(Modifier.height(6.dp))
-        MicDiagnosticCard(report = state.onDevice)
-        ModelStatusRow(state.theirLanguage, state.modelState(state.theirLanguage.code))
+        // Everything that can grow lives in this list, so the mic buttons below it can
+        // never be pushed off the screen the way they were on his phone.
+        LazyColumn(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item { ModelStatusRow(state.myLanguage, state.modelState(state.myLanguage.code)) }
+            item { ModelStatusRow(state.theirLanguage, state.modelState(state.theirLanguage.code)) }
 
-        state.statusMessage?.let { message ->
-            Text(
-                message,
-                color = if (state.statusIsError) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.secondary,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
-        }
-
-        if (state.sameLanguageSelected()) {
-            Text(
-                "اللغتان متطابقتان. اختر لغة مختلفة لأحد الطرفين.",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
-        HorizontalDivider(Modifier.padding(vertical = 6.dp))
-
-        if (state.turns.isEmpty()) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
-                Text(
-                    "لا توجد جُمل بعد. اضغط زر الميكروفون وابدأ الكلام، أو اكتب الجملة بالأسفل.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            }
-        } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(state.turns, key = { turn -> turn.id }) { turn ->
-                    TurnCard(
-                        turn = turn,
-                        onReplay = { viewModel.replay(turn) }
+            state.statusMessage?.let { message ->
+                item {
+                    Text(
+                        message,
+                        color = if (state.statusIsError) MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.secondary,
+                        style = MaterialTheme.typography.bodySmall
                     )
+                }
+            }
+
+            if (state.sameLanguageSelected()) {
+                item {
+                    Text(
+                        "اللغتان متطابقتان. اختر لغة مختلفة لأحد الطرفين.",
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+
+            item { HorizontalDivider(Modifier.padding(vertical = 4.dp)) }
+
+            if (state.turns.isEmpty()) {
+                item {
+                    Text(
+                        "لا توجد جُمل بعد. اضغط زر الميكروفون تحت وابدأ الكلام، أو اكتب الجملة بالأسفل.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(vertical = 10.dp)
+                    )
+                }
+            } else {
+                items(state.turns, key = { turn -> turn.id }) { turn ->
+                    TurnCard(turn = turn, onReplay = { viewModel.replay(turn) })
+                }
+            }
+
+            item {
+                OutlinedTextField(
+                    value = state.manualInput,
+                    onValueChange = viewModel::updateManualInput,
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("اكتب جملة لو الكلام مش واضح") },
+                    maxLines = 2
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    TextButton(
+                        onClick = { viewModel.submitManualInput(ConversationSide.MINE) },
+                        enabled = state.manualInput.isNotBlank() && state.translating == null
+                    ) { Text("ترجم كلامي") }
+                    TextButton(
+                        onClick = { viewModel.submitManualInput(ConversationSide.THEIRS) },
+                        enabled = state.manualInput.isNotBlank() && state.translating == null
+                    ) { Text("ترجم كلام الطرف الآخر") }
                 }
             }
         }
 
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(
-            value = state.manualInput,
-            onValueChange = viewModel::updateManualInput,
-            modifier = Modifier.fillMaxWidth(),
-            label = { Text("اكتب جملة لو الكلام مش واضح") },
-            maxLines = 3
-        )
+        // Pinned to the bottom on purpose: this is the control he opened the screen for.
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            TextButton(
-                onClick = { viewModel.submitManualInput(ConversationSide.MINE) },
-                enabled = state.manualInput.isNotBlank() && state.translating == null
-            ) { Text("ترجم كلامي") }
-            TextButton(
-                onClick = { viewModel.submitManualInput(ConversationSide.THEIRS) },
-                enabled = state.manualInput.isNotBlank() && state.translating == null
-            ) { Text("ترجم كلام الطرف الآخر") }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             TalkButton(
@@ -201,6 +215,96 @@ fun ConversationTranslatorScreen(factory: ConversationTranslatorViewModelFactory
                     else talk(ConversationSide.THEIRS)
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun MicStatusLine(
+    systemAvailable: Boolean,
+    offlineCapable: Boolean,
+    report: com.linguaforge.core.speech.SpeechRecognitionController.OnDeviceReport,
+    expanded: Boolean,
+    onToggle: () -> Unit
+) {
+    val context = LocalContext.current
+    val (text, ok) = when {
+        !systemAvailable ->
+            "الميكروفون مش هيشتغل: مفيش خدمة تعرّف على الكلام على الجهاز ده. ثبّت تطبيق «Google» " +
+                "أو «خدمات الصوت من Google» من المتجر، وبعدها الميكروفون هيشتغل." to false
+
+        offlineCapable ->
+            "الميكروفون شغّال: التعرّف على الكلام بيحصل على الجهاز نفسه من غير إنترنت." to true
+
+        else ->
+            "الميكروفون شغّال: التعرّف على الكلام بيستخدم خدمة النظام، فبيحتاج إنترنت وقت الكلام. " +
+                "الترجمة نفسها شغّالة بدون نت بعد تثبيت النموذج." to true
+    }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.fillMaxWidth().padding(10.dp)) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ok) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(onClick = onToggle) {
+                    Text(if (expanded) "إخفاء التفاصيل" else "تفاصيل")
+                }
+                if (!systemAvailable) {
+                    TextButton(onClick = {
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_VOICE_INPUT_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }) { Text("إعدادات التعرّف على الكلام") }
+                }
+            }
+            if (expanded) {
+                Text(
+                    "التعرّف على الكلام على الجهاز: " + if (report.available) "متاح" else "غير متاح",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "خدمة التعرّف في النظام: " + if (systemAvailable) "موجودة" else "مش موجودة",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                Text(
+                    "«التعرّف على الكلام على الجهاز: غير متاح» معناها إن الجهاز ماعندهوش محرك تعرّف " +
+                        "بيشتغل بدون إنترنت للغات دي. مش معناها إن الميكروفون مش شغّال: الكلام بيروح " +
+                        "لخدمة النظام اللي بتحتاج إنترنت.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!report.checked) {
+                    Text("جارٍ سؤال محرك الجهاز…", style = MaterialTheme.typography.labelSmall)
+                }
+                report.error?.let {
+                    Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                }
+                report.perLanguage.forEach { (tag, status) ->
+                    Text("• $tag: $status", style = MaterialTheme.typography.labelSmall)
+                }
+                if (report.installed.isNotEmpty()) {
+                    Text(
+                        "مثبتة على الجهاز: ${report.installed.joinToString("، ")}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary
+                    )
+                }
+                if (report.pending.isNotEmpty()) {
+                    Text(
+                        "قيد التنزيل: ${report.pending.joinToString("، ")}",
+                        style = MaterialTheme.typography.labelSmall
+                    )
+                }
+            }
         }
     }
 }
@@ -252,60 +356,6 @@ private fun ModelStatusRow(language: TranslationLanguage, state: LanguageModelSt
             LanguageModelState.IDLE -> Text("لم يُحمّل بعد", style = MaterialTheme.typography.bodySmall)
         }
     }
-}
-
-@Composable
-private fun MicDiagnosticCard(report: com.linguaforge.core.speech.SpeechRecognitionController.OnDeviceReport) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.fillMaxWidth().padding(12.dp)) {
-            Text("تشخيص الميكروفون على هذا الجهاز", style = MaterialTheme.typography.titleSmall)
-            Spacer(Modifier.height(4.dp))
-            Text(
-                if (report.available) "التعرف على الكلام على الجهاز: متاح"
-                else "التعرف على الكلام على الجهاز: غير متاح — الميكروفون يحتاج اتصالاً بالإنترنت",
-                style = MaterialTheme.typography.bodySmall,
-                color = if (report.available) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error
-            )
-            if (!report.checked) {
-                Text("جارٍ سؤال محرك الجهاز…", style = MaterialTheme.typography.bodySmall)
-            }
-            report.error?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-            report.perLanguage.forEach { (tag, status) ->
-                Text("• $tag: $status", style = MaterialTheme.typography.bodySmall)
-            }
-            if (report.installed.isNotEmpty()) {
-                Text(
-                    "مثبتة على الجهاز: ${report.installed.joinToString("، ")}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.secondary
-                )
-            }
-            if (report.pending.isNotEmpty()) {
-                Text(
-                    "قيد التنزيل: ${report.pending.joinToString("، ")}",
-                    style = MaterialTheme.typography.bodySmall
-                )
-            }
-            Text(
-                "هذه القراءة تأتي من نظام أندرويد نفسه، لا من التطبيق.",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun OfflineMicNote(visible: Boolean) {
-    if (!visible) return
-    Text(
-        "الميكروفون على هذا الجهاز يستخدم خدمة التعرف في النظام ويحتاج إنترنت. " +
-            "الترجمة نفسها تعمل بدون نت بعد تثبيت النموذج، ويمكنك الكتابة بدل الكلام.",
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
-    )
 }
 
 @Composable

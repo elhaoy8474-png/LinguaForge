@@ -46,6 +46,8 @@ data class ConversationTranslatorUiState(
     val statusIsError: Boolean = false,
     /** False when this device has no on-device recogniser, so the mic needs a network. */
     val micOfflineCapable: Boolean = true,
+    /** False when the device has no speech recognition service at all: the mic cannot work. */
+    val systemRecognitionAvailable: Boolean = true,
     /** What the platform reports about on-device recognition, for the visible diagnostic. */
     val onDevice: SpeechRecognitionController.OnDeviceReport =
         SpeechRecognitionController.OnDeviceReport()
@@ -67,6 +69,7 @@ class ConversationTranslatorViewModel(
     private val mutableState = MutableStateFlow(
         ConversationTranslatorUiState(
             micOfflineCapable = recognizer.recognizesOffline,
+            systemRecognitionAvailable = recognizer.isAvailable(),
             onDevice = recognizer.onDeviceReport.value
         )
     )

@@ -83,6 +83,8 @@ class SpeechRecognitionController(context: Context) {
      */
     data class OnDeviceReport(
         val available: Boolean = false,
+        /** Whether the platform has any recognition service at all, on-device or networked. */
+        val systemAvailable: Boolean = false,
         val checked: Boolean = false,
         val error: String? = null,
         val installed: List<String> = emptyList(),
@@ -92,8 +94,11 @@ class SpeechRecognitionController(context: Context) {
     )
 
     private val _onDeviceReport = MutableStateFlow(
-        OnDeviceReport(available = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }.getOrDefault(false))
+        OnDeviceReport(
+            available = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }.getOrDefault(false),
+            systemAvailable = systemRecognitionAvailable()
+        )
     )
     val onDeviceReport: StateFlow<OnDeviceReport> = _onDeviceReport.asStateFlow()
 
@@ -176,8 +181,24 @@ class SpeechRecognitionController(context: Context) {
      */
     fun startForLanguage(languageTag: String, onResult: (SpeechInputResult) -> Unit): Boolean {
         pendingCallback = onResult
-        return start(languageTag)
+        val started = start(languageTag)
+        if (!started) {
+            // Nothing will ever call back when the session never started, so answer now:
+            // a dead mic button with no explanation is the one outcome worth ruling out.
+            pendingCallback = null
+            onResult(
+                when {
+                    !hasMicrophonePermission() -> SpeechInputResult.PermissionRequired
+                    !isAvailable() -> SpeechInputResult.RecognitionUnavailable
+                    else -> SpeechInputResult.Failed(SpeechRecognizer.ERROR_CLIENT)
+                }
+            )
+        }
+        return started
     }
+
+    private fun systemRecognitionAvailable(): Boolean =
+        runCatching { SpeechRecognizer.isRecognitionAvailable(appContext) }.getOrDefault(false)
 
     fun isAvailable(): Boolean {
         val hasMicrophone = appContext.packageManager
@@ -280,13 +301,24 @@ class SpeechRecognitionController(context: Context) {
         val available = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             runCatching { SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext) }.getOrDefault(false)
         if (!available) {
-            _onDeviceReport.value = OnDeviceReport(available = false, checked = true)
+            _onDeviceReport.value = OnDeviceReport(
+                available = false,
+                checked = true,
+                systemAvailable = runCatching {
+                    SpeechRecognizer.isRecognitionAvailable(appContext)
+                }.getOrDefault(false)
+            )
             return
         }
         mainHandler.post {
             val probe = runCatching { SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext) }.getOrNull()
             if (probe == null) {
-                _onDeviceReport.value = OnDeviceReport(available = false, checked = true, error = "تعذر إنشاء محرك التعرف على الجهاز")
+                _onDeviceReport.value = OnDeviceReport(
+                    available = false,
+                    checked = true,
+                    systemAvailable = systemRecognitionAvailable(),
+                    error = "تعذر إنشاء محرك التعرف على الجهاز"
+                )
                 return@post
             }
             val remaining = localeTags.distinct().toMutableList()
@@ -299,6 +331,7 @@ class SpeechRecognitionController(context: Context) {
                 runCatching { probe.destroy() }
                 _onDeviceReport.value = OnDeviceReport(
                     available = true,
+                    systemAvailable = true,
                     checked = true,
                     installed = installed.sorted(),
                     pending = pending.sorted(),
