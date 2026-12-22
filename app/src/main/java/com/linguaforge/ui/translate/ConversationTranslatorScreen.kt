@@ -409,6 +409,13 @@ private fun TurnCard(turn: ConversationTurn, onReplay: () -> Unit, onRetranslate
             ForeignLine(turn.sourceText, MaterialTheme.typography.titleMedium)
             Text("⬇", style = MaterialTheme.typography.labelSmall)
             ForeignLine(turn.translatedText, MaterialTheme.typography.titleMedium)
+            if (com.linguaforge.core.translate.TranslationQuality.unchanged(turn.sourceText, turn.translatedText)) {
+                Text(
+                    "مفيش ترجمة واضحة للجملة دي — النص رجع زي ما هو. جرّب صياغة تانية، أو اكتب المعنى بالعربي.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 TextButton(onClick = onReplay) { Text("🔊 إعادة النطق") }
                 TextButton(onClick = onRetranslate) { Text("أعد الترجمة") }
